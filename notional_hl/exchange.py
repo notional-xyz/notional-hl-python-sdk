@@ -344,5 +344,8 @@ class Exchange:  # pylint: disable=protected-access
 
     def approve_agent(self, name: Optional[str] = None) -> tuple[Any, str]:
         agent = Account().create()
-        reply = self._api.approve_agent(agent.address, name)
-        return account_status(reply), "0x" + bytes(agent.key).hex()
+        return self.approve_agent_address(agent.address, name), "0x" + bytes(agent.key).hex()
+
+    def approve_agent_address(self, address: str, name: Optional[str] = None) -> dict[str, Any]:
+        """Approve a public address after storing its private key securely."""
+        return account_status(self._api.approve_agent(address, name))

@@ -87,6 +87,8 @@ Use a Notional-approved API wallet as `wallet` and the owner's address as `accou
 
 The signer, owner and network are fixed for the life of the client. To change signers, create a new `Exchange` so the read session and private socket use the new signer. Assigning to `exchange.wallet` or `exchange.vault_address` raises `AttributeError`. Vaults are unsupported.
 
+For agent rotation, generate and securely store the agent key first. Using the owner’s wallet, call `exchange.approve_agent_address(agent.address, name="bot")` with the lowercase or checksummed public address. This returns the approval result only. Approval replaces the previous agent under the same name. If the reply is lost, check the name and address in `exchange.info.extra_agents(exchange.account_address)` before attempting another rotation. The convenience method `approve_agent(name)` can only return its generated key when it receives a reply.
+
 Like the upstream SDK, each signed batch takes its nonce from the current Unix time in milliseconds. Coordinate requests using the same signer to avoid same-millisecond collisions. The SDK stores no nonce state on disk.
 
 ## Compatibility with Hyperliquid 0.24.1
