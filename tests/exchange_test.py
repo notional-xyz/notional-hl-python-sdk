@@ -1582,6 +1582,42 @@ def test_rejected_session_never_subscribes(exchange, auth):
         ws.close.assert_called_once()
 
 
+@pytest.mark.parametrize("private", [True, False])
+def test_callback_failure_does_not_suppress_other_subscribers(exchange, caplog, private):
+    def failing_consumer(frame):
+        if private:
+            frame["data"]["fills"].clear()
+        else:
+            frame["data"]["mids"].clear()
+        raise ValueError("sensitive details")
+
+    with patch("notional_hl.websocket_manager.websocket.WebSocketApp") as app, patch(
+        "notional_hl.websocket_manager.WebsocketManager.start"
+    ):
+        sub = {"type": "userFills", "user": OWNER} if private else {"type": "allMids"}
+        first = exchange.info.subscribe(sub, failing_consumer)
+        other = Mock()
+        exchange.info.subscribe(sub, other)
+        ws = app.return_value
+        message = app.call_args.kwargs["on_message"]
+        app.call_args.kwargs["on_open"](ws)
+        if private:
+            message(ws, json.dumps({"channel": "authResponse", "data": {"ok": True, "user": OWNER, "kind": "user"}}))
+            data: dict[str, Any] = {"user": OWNER, "fills": FILLS}
+        else:
+            data = {"mids": {"BTC": "50000"}}
+        message(ws, json.dumps({"channel": sub["type"], "data": data}))
+        other.assert_called_once()
+        delivered = other.call_args.args[0]["data"]
+        if private:
+            assert delivered["fills"][0]["oid"] == MAX_ID
+        else:
+            assert delivered["mids"] == {"BTC": "50000"}
+        assert f"subscription {first}" in caplog.text
+        assert "sensitive details" not in caplog.text and OWNER not in caplog.text
+        exchange.info.disconnect_websocket()
+
+
 def test_stream_fill_ids_and_coin_filter(exchange, internal_spot_fill):
     with patch("notional_hl.websocket_manager.websocket.WebSocketApp") as app, patch(
         "notional_hl.websocket_manager.UserWebsocketManager.start"
