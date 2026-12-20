@@ -322,6 +322,11 @@ class Info:  # pylint: disable=too-many-instance-attributes
             self.name_to_coin[asset_info["name"]] = asset_info["name"]
             self.asset_to_sz_decimals[asset] = asset_info["szDecimals"]
 
+    def wait_for_websocket_close(self, *, private: bool, timeout: Optional[float] = None) -> bool:
+        """Wait for the selected session to stop. Return True if absent or stopped, False on timeout."""
+        manager = self._user_ws if private else self.ws_manager
+        return manager is None or manager.stop_event.wait(timeout)
+
     def disconnect_websocket(self):
         if self._skip_ws and self._account is None:
             raise RuntimeError("Cannot call disconnect_websocket since skip_ws was used")
@@ -515,8 +520,8 @@ class Info:  # pylint: disable=too-many-instance-attributes
                 raise RuntimeError("No active account connection")
             return self._user_ws
         self._remap_coin_subscription(subscription)
-        if self.ws_manager is None and self._account and create:
-            if self.base_url == self._account.base_url:
+        if self.ws_manager is None and create and (self._account or not self._skip_ws):
+            if self._account and self.base_url == self._account.base_url:
                 raise ValueError("Local Notional nodes do not serve public venue streams")
             self.ws_manager = WebsocketManager(self.base_url, self._subscription_ids)
             self.ws_manager.start()

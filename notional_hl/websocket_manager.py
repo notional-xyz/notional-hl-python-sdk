@@ -54,7 +54,7 @@ def ws_msg_to_identifier(ws_msg: WsMsg) -> Optional[str]:
 USER_CHANNELS = {"orderUpdates", "userFills", "userFundings", "userNonFundingLedgerUpdates", "activeAssetData"}
 
 
-class WebsocketManager(threading.Thread):
+class WebsocketManager(threading.Thread):  # pylint: disable=too-many-instance-attributes
     path = "/ws"
 
     @staticmethod
@@ -63,6 +63,7 @@ class WebsocketManager(threading.Thread):
 
     def __init__(self, base_url: str, subscription_ids: Optional[Iterator[int]] = None):
         super().__init__()
+        self._lock = threading.Lock()
         self._subscription_ids = subscription_ids if subscription_ids is not None else count(1)
         self.ws_ready = False
         self.queued_subscriptions: List[Subscription] = []
@@ -73,10 +74,18 @@ class WebsocketManager(threading.Thread):
         self.stop_event = threading.Event()
 
     def run(self):
-        self.ping_sender.start()
+        if self.stop_event.is_set():
+            return
         try:
-            self.ws.run_forever()
+            self.ping_sender.start()
+            # Each manager owns one session. A fresh connection must authenticate and resubscribe.
+            self.ws.run_forever(reconnect=0)
         finally:
+            self._mark_stopped()
+
+    def _mark_stopped(self) -> None:
+        with self._lock:
+            self.ws_ready = False
             self.stop_event.set()
 
     def send_ping(self):
@@ -91,7 +100,7 @@ class WebsocketManager(threading.Thread):
         pass
 
     def stop(self):
-        self.stop_event.set()
+        self._mark_stopped()
         self.ws.close()
         if self.ping_sender.is_alive():
             self.ping_sender.join()
@@ -109,7 +118,8 @@ class WebsocketManager(threading.Thread):
         if identifier is None:
             logging.debug("Websocket not handling empty message")
             return
-        active_subscriptions = self.active_subscriptions[identifier]
+        with self._lock:
+            active_subscriptions = tuple(self.active_subscriptions[identifier])
         if len(active_subscriptions) == 0:
             print("Websocket message from an unexpected subscription:", message, identifier)
         else:
@@ -117,11 +127,21 @@ class WebsocketManager(threading.Thread):
                 active_subscription.callback(ws_msg)
 
     def on_open(self, _ws):
-        logging.debug("on_open")
-        self.ws_ready = True
-        for subscription in self.queued_subscriptions:
+        with self._lock:
+            if self.stop_event.is_set():
+                should_close = True
+                queued: List[Subscription] = []
+            else:
+                should_close = False
+                logging.debug("on_open")
+                self.ws_ready = True
+                queued = list(self.queued_subscriptions)
+                self.queued_subscriptions.clear()
+        if should_close:
+            _ws.close()
+            return
+        for subscription in queued:
             self._send_subscribe(subscription)
-        self.queued_subscriptions.clear()
 
     def _send_subscribe(self, subscription: Subscription) -> None:
         self.ws.send(json.dumps({"method": "subscribe", "subscription": subscription}))
@@ -129,28 +149,37 @@ class WebsocketManager(threading.Thread):
     def subscribe(
         self, subscription: Subscription, callback: Callable[[Any], None], subscription_id: Optional[int] = None
     ) -> int:
-        identifier = self._identifier(subscription)
-        if subscription_id is None:
-            subscription_id = next(self._subscription_ids)
-        if identifier == "orderUpdates" and self.active_subscriptions[identifier]:
-            raise NotImplementedError("Cannot subscribe to orderUpdates multiple times")
-        self.active_subscriptions[identifier].append(ActiveSubscription(callback, subscription_id))
-        if self.ws_ready:
+        with self._lock:
+            if self.stop_event.is_set():
+                raise RuntimeError("WebSocket stopped. Call disconnect_websocket() and resubscribe.")
+            identifier = self._identifier(subscription)
+            if subscription_id is None:
+                subscription_id = next(self._subscription_ids)
+            if identifier == "orderUpdates" and self.active_subscriptions[identifier]:
+                raise NotImplementedError("Cannot subscribe to orderUpdates multiple times")
+            self.active_subscriptions[identifier].append(ActiveSubscription(callback, subscription_id))
+            send_now = self.ws_ready
+            if not send_now:
+                self.queued_subscriptions.append(subscription)
+        if send_now:
             self._send_subscribe(subscription)
-        else:
-            self.queued_subscriptions.append(subscription)
         return subscription_id
 
     def unsubscribe(self, subscription: Subscription, subscription_id: int) -> bool:
-        if not self.ws_ready:
-            raise NotImplementedError("Can't unsubscribe before websocket connected")
-        identifier = self._identifier(subscription)
-        active_subscriptions = self.active_subscriptions[identifier]
-        new_active_subscriptions = [x for x in active_subscriptions if x.subscription_id != subscription_id]
-        if len(new_active_subscriptions) == 0:
+        with self._lock:
+            if self.stop_event.is_set():
+                raise RuntimeError("WebSocket stopped. Call disconnect_websocket() and resubscribe.")
+            if not self.ws_ready:
+                raise NotImplementedError("Can't unsubscribe before websocket connected")
+            identifier = self._identifier(subscription)
+            active_subscriptions = self.active_subscriptions[identifier]
+            new_active_subscriptions = [x for x in active_subscriptions if x.subscription_id != subscription_id]
+            send_unsub = len(new_active_subscriptions) == 0
+            self.active_subscriptions[identifier] = new_active_subscriptions
+            removed = len(active_subscriptions) != len(new_active_subscriptions)
+        if send_unsub:
             self.ws.send(json.dumps({"method": "unsubscribe", "subscription": subscription}))
-        self.active_subscriptions[identifier] = new_active_subscriptions
-        return len(active_subscriptions) != len(new_active_subscriptions)
+        return removed
 
 
 class UserWebsocketManager(WebsocketManager):
@@ -185,6 +214,11 @@ class UserWebsocketManager(WebsocketManager):
             self._credential = credential
 
     def on_open(self, _ws):
+        with self._lock:
+            stopped = self.stop_event.is_set()
+        if stopped:
+            _ws.close()
+            return
         self._before_ping()
 
     def on_message(self, ws, message):
@@ -194,16 +228,22 @@ class UserWebsocketManager(WebsocketManager):
         if channel == "authResponse":
             if not data.get("ok") or data.get("kind") != "user" or data.get("user", "").lower() != self.account.owner:
                 logging.error("Notional WebSocket authorization failed")
+                self._mark_stopped()
                 ws.close()
-            elif not self.ws_ready:
-                super().on_open(ws)
+            else:
+                with self._lock:
+                    ready = self.ws_ready
+                if not ready:
+                    super().on_open(ws)
             return
         if channel == "error":
             logging.error("Notional WebSocket request failed")
             return
-        if not self.ws_ready or channel not in USER_CHANNELS or data.get("user", "").lower() != self.account.owner:
-            return
-        key = channel if channel != "activeAssetData" else f'{channel}:{data["coin"].lower()}'
+        with self._lock:
+            if not self.ws_ready or channel not in USER_CHANNELS or data.get("user", "").lower() != self.account.owner:
+                return
+            key = channel if channel != "activeAssetData" else f'{channel}:{data["coin"].lower()}'
+            subscribers = tuple(self.active_subscriptions.get(key, ()))
         frame["data"] = self.adapt(channel, data)
-        for active in self.active_subscriptions.get(key, []):
+        for active in subscribers:
             active.callback(frame)
