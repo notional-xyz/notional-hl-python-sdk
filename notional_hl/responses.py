@@ -51,7 +51,11 @@ def order_status(item: dict[str, Any]) -> Any:
             raise ServerError(200, "Malformed fill")
         # The node can confirm the executed quantity before the average price is available.
         if "avgPx" in item:
-            return {"filled": {"oid": oid, "totalSz": item["totalSz"], "avgPx": item["avgPx"]}}
+            filled = {"oid": oid, "totalSz": item["totalSz"], "avgPx": item["avgPx"]}
+            for field in ("executionSource", "matchId", "counterparty"):
+                if field in item:
+                    filled[field] = item[field]
+            return {"filled": filled}
     return {**item, "oid": oid}
 
 
