@@ -238,6 +238,9 @@ def test_reject_invalid_ids(exchange, http, invalid):
         {"sz": 0.000000001},
         {"sz": float("inf")},
         {"sz": -1},
+        {"sz": True},
+        {"limit_px": True},
+        {"order_type": {"trigger": {"isMarket": True, "tpsl": "sl", "triggerPx": False}}},
         {"limit_px": Decimal("NaN")},
         {"cloid": "custom"},
         {"is_buy": 1},
@@ -761,6 +764,7 @@ def test_batch_limits_inclusive(exchange, http):
     "invalid, error",
     [
         ({"sz": -0.001}, ValueError),
+        ({"sz": True}, ValueError),
         ({"sz": 0.001000001}, ValueError),
         ({"limit_px": 49000.000000001}, ValueError),
         ({"coin": "UNKNOWN"}, KeyError),
@@ -838,6 +842,21 @@ def test_modify_rejects_cloid_and_propagates_read_error(exchange, http):
     with pytest.raises(requests.Timeout):
         exchange.modify_order(1, "BTC", True, 0.002, 48000, GTC)
     assert len(http.calls) == 2
+
+
+@pytest.mark.parametrize("amount", [True, False])
+def test_boolean_margin_never_submits(exchange, http, amount):
+    with pytest.raises(ValueError):
+        exchange.update_isolated_margin(amount, "BTC")
+    assert len(http.calls) == 1
+
+
+def test_false_cannot_track_position_size(exchange, http):
+    trigger = {"trigger": {"isMarket": True, "triggerPx": 45000, "tpsl": "sl"}}
+    child = dict(ORDER, is_buy=False, reduce_only=True, sz=False, order_type=trigger)
+    with pytest.raises(ValueError):
+        exchange.bulk_orders([child], grouping="positionTpsl")
+    assert len(http.calls) == 1
 
 
 def test_trigger_groups(exchange, http):
