@@ -196,10 +196,8 @@ def float_to_wire(x: Union[float, Decimal]) -> str:
     rounded = f"{x:.8f}"
     if abs(float(rounded) - x) >= 1e-12:
         raise ValueError("float_to_wire causes rounding", x)
-    if rounded == "-0":
-        rounded = "0"
-    normalized = Decimal(rounded).normalize()
-    return f"{normalized:f}"
+    # Decimal.normalize() would round the validated value to the caller's precision.
+    return rounded.rstrip("0").rstrip(".")
 
 
 def float_to_int_for_hashing(x: float) -> int:

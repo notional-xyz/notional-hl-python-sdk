@@ -2,7 +2,7 @@ from typing import Any
 
 import json
 from collections import deque
-from decimal import Decimal
+from decimal import ROUND_DOWN, ROUND_UP, Decimal, localcontext
 from unittest.mock import Mock, patch
 
 import pytest
@@ -307,6 +307,18 @@ def test_computed_quantities_and_trigger_prices(exchange, http):
     assert modified["s"] == "0.3" and modified["replacement"]["expectedRemainingSz"] == "0.0001"
     exchange.market_open("BTC", True, 0.003 - 0.0029, px=50000, slippage=0.05)
     assert http.calls[-1][1]["action"]["orders"][0]["s"] == "0.0001"
+
+
+@pytest.mark.parametrize("precision,rounding", [(4, ROUND_UP), (3, ROUND_DOWN)])
+def test_order_wire_ignores_decimal_context(exchange, http, precision, rounding):
+    trigger = {"trigger": {"isMarket": False, "tpsl": "sl", "triggerPx": 50001.0}}
+    http.reply(envelope("order", order(status="pending_trigger")))
+    with localcontext() as context:
+        context.prec = precision
+        context.rounding = rounding
+        exchange.order("BTC", False, 1.23456, 49999.0, trigger, reduce_only=True)
+    wire = http.calls[-1][1]["action"]["orders"][0]
+    assert (wire["s"], wire["p"], wire["t"]["trigger"]["triggerPx"]) == ("1.23456", "49999", "50001")
 
 
 def test_node_checks_market_precision(exchange, http):
