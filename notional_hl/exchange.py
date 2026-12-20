@@ -8,7 +8,15 @@ from eth_account.signers.local import LocalAccount
 from notional_hl.api import NotionalAPI
 from notional_hl.info import Info
 from notional_hl.perps import dex_name, wire_oid
-from notional_hl.responses import account_status, cancel_status, modify_status, order_status, result, statuses
+from notional_hl.responses import (
+    account_status,
+    account_update_response,
+    cancel_status,
+    modify_status,
+    order_status,
+    result,
+    statuses,
+)
 from notional_hl.utils.signing import (
     CancelRequest,
     Grouping,
@@ -313,7 +321,7 @@ class Exchange:  # pylint: disable=protected-access
 
     def update_leverage(self, leverage: int, name: str, is_cross: bool = True) -> Any:
         action = {"type": "updateLeverage", "asset": self._perp_index(name), "isCross": is_cross, "leverage": leverage}
-        return self._api.submit(action, self.expires_after)
+        return account_update_response(self._api.submit(action, self.expires_after))
 
     def update_isolated_margin(self, amount: float, name: str) -> Any:
         action = {
@@ -322,7 +330,7 @@ class Exchange:  # pylint: disable=protected-access
             "isBuy": True,
             "ntli": float_to_usd_int(amount),
         }
-        return self._api.submit(action, self.expires_after)
+        return account_update_response(self._api.submit(action, self.expires_after))
 
     def set_referrer(self, code: str) -> Any:
         return account_status(self._api.submit({"type": "setReferrer", "code": code}, self.expires_after))
