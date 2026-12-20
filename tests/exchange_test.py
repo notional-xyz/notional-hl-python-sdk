@@ -249,6 +249,16 @@ def test_unsupported_inputs_never_submit(exchange, http, fields):
     assert len(http.calls) == 1
 
 
+@pytest.mark.parametrize("order_type", [{}, {**GTC, "trigger": {"isMarket": True, "triggerPx": 49000, "tpsl": "sl"}}])
+def test_order_type_requires_exactly_one_variant_before_submission(exchange, http, order_type):
+    stop = dict(ORDER, is_buy=False, reduce_only=True, limit_px=48000, order_type=order_type)
+    with pytest.raises(ValueError, match="exactly one"):
+        exchange.bulk_orders([ORDER, stop])
+    with pytest.raises(ValueError, match="exactly one"):
+        exchange.bulk_modify_orders_new([{"oid": 1, "order": ORDER}, {"oid": 2, "order": stop}])
+    assert [body["type"] for _, body, _ in http.calls] == ["perpMeta"]
+
+
 @pytest.mark.parametrize("trigger, missing", [({}, "isMarket"), ({"isMarket": True, "triggerPx": 45000}, "tpsl")])
 def test_missing_trigger_fields_match_upstream(exchange, http, trigger, missing):
     with pytest.raises(KeyError) as placed:
