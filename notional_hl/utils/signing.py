@@ -185,6 +185,8 @@ def sign_agent(wallet: LocalAccount, action: Action, is_mainnet: bool) -> Signat
 
 
 def float_to_wire(x: Union[float, Decimal]) -> str:
+    if isinstance(x, bool):
+        raise ValueError("Boolean values are not valid amounts")
     # Preserve exact decimal input, including the node's remaining-size precondition.
     if isinstance(x, Decimal):
         if not x.is_finite() or abs(x.adjusted()) > 308:
@@ -211,6 +213,8 @@ def float_to_usd_int(x: float) -> int:
 
 
 def float_to_int(x: float, power: int) -> int:
+    if isinstance(x, bool):
+        raise ValueError("Boolean values are not valid amounts")
     with_decimals = x * 10**power
     if abs(round(with_decimals) - with_decimals) >= 1e-3:
         raise ValueError("float_to_int causes rounding", x)
