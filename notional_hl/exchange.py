@@ -8,10 +8,11 @@ from eth_account.signers.local import LocalAccount
 
 from notional_hl.api import NotionalAPI
 from notional_hl.info import Info
-from notional_hl.perps import dex_name, wire_oid
+from notional_hl.perps import dex_name, wire_cloid, wire_oid
 from notional_hl.responses import (
     account_status,
     account_update_response,
+    cancel_by_cloid_status,
     cancel_status,
     modify_status,
     order_status,
@@ -19,6 +20,7 @@ from notional_hl.responses import (
     statuses,
 )
 from notional_hl.utils.signing import (
+    CancelByCloidRequest,
     CancelRequest,
     Grouping,
     ModifyRequest,
@@ -192,8 +194,10 @@ class Exchange:  # pylint: disable=protected-access
         cloid: Optional[Cloid] = None,
         builder: Optional[BuilderInfo] = None,
     ) -> Any:
-        if builder is not None or cloid is not None:
-            raise NotImplementedError("Builder fees and client-specified IDs are unsupported")
+        if builder is not None:
+            raise NotImplementedError("Builder fees are unsupported")
+        if cloid is not None:
+            wire_cloid(cloid)
         mark = None
         if slippage is None:
             slippage, mark = self._entry_defaults(name)
@@ -210,8 +214,10 @@ class Exchange:  # pylint: disable=protected-access
         builder: Optional[BuilderInfo] = None,
     ) -> Any:
         """Omit sz or pass None to close the full position. Explicit sizes must be positive and finite."""
-        if builder is not None or cloid is not None:
-            raise NotImplementedError("Builder fees and client-specified IDs are unsupported")
+        if builder is not None:
+            raise NotImplementedError("Builder fees are unsupported")
+        if cloid is not None:
+            wire_cloid(cloid)
         if sz is not None and (isinstance(sz, bool) or not math.isfinite(sz) or sz <= 0):
             raise ValueError("Expected a positive finite close size")
         for entry in self.info.user_state(self.account_address, dex_name(coin))["assetPositions"]:
@@ -262,7 +268,20 @@ class Exchange:  # pylint: disable=protected-access
         return result("cancel", output)
 
     def cancel_by_cloid(self, name: str, cloid: Cloid) -> Any:
-        raise NotImplementedError("Use cancel(name, oid) with the Notional order ID")
+        return self.bulk_cancel_by_cloid([{"coin": name, "cloid": cloid}])
+
+    def bulk_cancel_by_cloid(self, cancel_requests: list[CancelByCloidRequest]) -> Any:
+        if not 1 <= len(cancel_requests) <= 256:
+            raise ValueError("Expected 1–256 cancellations")
+        cloids = [wire_cloid(req["cloid"]) for req in cancel_requests]
+        if len({value.lower() for value in cloids}) != len(cloids):
+            raise ValueError("Duplicate cancel cloid")
+        cancels = [
+            {"asset": self.info._market(req["coin"]).asset, "cloid": raw} for req, raw in zip(cancel_requests, cloids)
+        ]
+        reply = self._api.submit({"type": "cancelByCloid", "cancels": cancels}, self.expires_after)
+        items = statuses(reply, "cancel", len(cancels), allow_success=True)
+        return result("cancel", [cancel_by_cloid_status(item) for item in items])
 
     def modify_order(
         self,
