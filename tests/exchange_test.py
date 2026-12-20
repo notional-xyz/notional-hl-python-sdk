@@ -826,6 +826,45 @@ def test_trigger_groups(exchange, http):
         exchange.bulk_orders([dict(child, sz=0)])
 
 
+def test_approve_saved_agent_address(exchange, http):
+    agent = Account().create()
+    with pytest.raises(ValueError, match="owner"):
+        exchange.approve_agent_address(agent.address, "bot")
+    http.reply(META, {"success": True})
+    owner = Exchange(WALLET, constants.TESTNET_API_URL)
+    reply = owner.approve_agent_address(agent.address, " bot ")
+    assert reply == {"status": "ok", "response": {"type": "default"}}
+    payload = http.calls[-1][1]
+    assert payload["action"]["agentAddress"] == agent.address.lower()
+    assert payload["action"]["agentName"] == "bot"
+    assert payload["signature"] == signing.sign_agent(WALLET, payload["action"], False)
+    assert bytes(agent.key).hex() not in str(payload)
+
+
+def test_approval_timeout_preserves_saved_agent_identity(http):
+    http.reply(META, requests.Timeout())
+    owner = Exchange(WALLET, constants.TESTNET_API_URL)
+    agent = Account().create()
+    with pytest.raises(requests.Timeout):
+        owner.approve_agent_address(agent.address.lower())
+    assert len(http.calls) == 2
+    action = http.calls[-1][1]["action"]
+    assert action["agentAddress"] == Account().from_key(agent.key).address.lower()
+    assert action["agentName"] == ""
+
+
+@pytest.mark.parametrize(
+    "address", ["0x" + "0" * 40, WALLET.address, "0x1234", "0x" + "a" * 64, "a" * 40, "0x" + "a" * 39 + "A"]
+)
+def test_invalid_agent_address_never_submits(http, address):
+    http.reply(META)
+    owner = Exchange(WALLET, constants.TESTNET_API_URL)
+    with pytest.raises(ValueError) as exc:
+        owner.approve_agent_address(address)
+    assert address not in str(exc.value)
+    assert len(http.calls) == 1
+
+
 def test_agent_approval_is_owner_signed(exchange, http):
     with pytest.raises(ValueError, match="owner"):
         exchange.approve_agent("bot")

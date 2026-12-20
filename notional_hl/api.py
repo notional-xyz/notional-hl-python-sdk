@@ -5,7 +5,7 @@ from threading import Lock
 
 import requests
 from eth_account.signers.local import LocalAccount
-from eth_utils import is_address
+from eth_utils import is_address, is_checksum_address, is_normalized_address
 
 from notional_hl.utils.constants import MAINNET_API_URL, trading_endpoint
 from notional_hl.utils.error import ClientError, ServerError
@@ -93,6 +93,11 @@ class NotionalAPI:
     def approve_agent(self, address: str, name: Optional[str]) -> Any:
         if self.wallet.address.lower() != self.owner:
             raise ValueError("Agent approval requires the owner's wallet")
+        if not (is_normalized_address(address) or is_checksum_address(address)):
+            raise ValueError("Expected a lowercase or checksummed 0x agent address")
+        # The node interprets the zero address as revocation by name.
+        if address.lower() in (self.owner, "0x" + "0" * 40):
+            raise ValueError("Expected a nonzero agent address distinct from the owner")
         nonce = get_timestamp_ms()
         action = {
             "type": "approveAgent",
