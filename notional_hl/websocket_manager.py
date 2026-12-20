@@ -73,11 +73,18 @@ class WebsocketManager(threading.Thread):
         self.stop_event = threading.Event()
 
     def run(self):
-        self.ping_sender.start()
+        if self.stop_event.is_set():
+            return
         try:
-            self.ws.run_forever()
+            self.ping_sender.start()
+            # Each manager owns one session. A fresh connection must authenticate and resubscribe.
+            self.ws.run_forever(reconnect=0)
         finally:
-            self.stop_event.set()
+            self._mark_stopped()
+
+    def _mark_stopped(self) -> None:
+        self.ws_ready = False
+        self.stop_event.set()
 
     def send_ping(self):
         while not self.stop_event.wait(50):
@@ -91,7 +98,7 @@ class WebsocketManager(threading.Thread):
         pass
 
     def stop(self):
-        self.stop_event.set()
+        self._mark_stopped()
         self.ws.close()
         if self.ping_sender.is_alive():
             self.ping_sender.join()
@@ -117,6 +124,9 @@ class WebsocketManager(threading.Thread):
                 active_subscription.callback(ws_msg)
 
     def on_open(self, _ws):
+        if self.stop_event.is_set():
+            _ws.close()
+            return
         logging.debug("on_open")
         self.ws_ready = True
         for subscription in self.queued_subscriptions:
@@ -129,6 +139,8 @@ class WebsocketManager(threading.Thread):
     def subscribe(
         self, subscription: Subscription, callback: Callable[[Any], None], subscription_id: Optional[int] = None
     ) -> int:
+        if self.stop_event.is_set():
+            raise RuntimeError("WebSocket stopped. Call disconnect_websocket() and resubscribe.")
         identifier = self._identifier(subscription)
         if subscription_id is None:
             subscription_id = next(self._subscription_ids)
@@ -185,6 +197,9 @@ class UserWebsocketManager(WebsocketManager):
             self._credential = credential
 
     def on_open(self, _ws):
+        if self.stop_event.is_set():
+            _ws.close()
+            return
         self._before_ping()
 
     def on_message(self, ws, message):
@@ -194,6 +209,7 @@ class UserWebsocketManager(WebsocketManager):
         if channel == "authResponse":
             if not data.get("ok") or data.get("kind") != "user" or data.get("user", "").lower() != self.account.owner:
                 logging.error("Notional WebSocket authorization failed")
+                self._mark_stopped()
                 ws.close()
             elif not self.ws_ready:
                 super().on_open(ws)
