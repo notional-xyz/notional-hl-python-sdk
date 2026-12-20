@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 
 from notional_hl.utils.signing import Action, OrderRequest, order_request_to_order_wire
+from notional_hl.utils.types import Cloid
 
 PERP_ASSET = re.compile("0002[0-9a-f]{4}|0005[0-9a-f]{12}")
 
@@ -19,6 +20,15 @@ def wire_oid(oid: int) -> str:
     if not isinstance(oid, int) or isinstance(oid, bool) or not 0 <= oid < 2**128:
         raise ValueError("Expected a 128-bit Notional order ID")
     return f"0x{oid:032x}"
+
+
+def wire_cloid(cloid: object) -> str:
+    if not isinstance(cloid, Cloid):
+        raise ValueError("Expected a Cloid")
+    raw = cloid.to_raw()
+    if not isinstance(raw, str) or not re.fullmatch("0x[0-9a-fA-F]{32}", raw):
+        raise ValueError("Expected a 128-bit hex Cloid")
+    return raw
 
 
 def parse_fill_oid(raw: str) -> int:
@@ -60,7 +70,7 @@ class Market:
 
     def order_wire(self, order: OrderRequest) -> Action:
         if order.get("cloid") is not None:
-            raise NotImplementedError("Client-specified order IDs are unsupported")
+            wire_cloid(order["cloid"])
         if not isinstance(order["is_buy"], bool) or not isinstance(order["reduce_only"], bool):
             raise ValueError("is_buy and reduce_only must be booleans")
         wire = order_request_to_order_wire(order, self.venue_index)

@@ -14,7 +14,7 @@ from notional_hl.info import Info
 from notional_hl.perps import parse_oid, wire_oid
 from notional_hl.utils import constants, signing
 from notional_hl.utils.error import ClientError, ServerError
-from notional_hl.utils.types import Fill
+from notional_hl.utils.types import Cloid, Fill
 from notional_hl.websocket_manager import subscription_to_identifier
 
 WALLET = Account().from_key("0x" + "2" * 64)
@@ -247,7 +247,7 @@ def test_reject_invalid_ids(exchange, http, invalid):
     ],
 )
 def test_unsupported_inputs_never_submit(exchange, http, fields):
-    with pytest.raises((ValueError, NotImplementedError)):
+    with pytest.raises(ValueError):
         exchange.bulk_orders([ORDER, {**ORDER, **fields}])
     assert len(http.calls) == 1
 
@@ -357,7 +357,9 @@ def test_reject_unsupported_options(exchange, http):
         exchange.bulk_orders([ORDER], builder={"b": OWNER, "f": 10})
     with pytest.raises(NotImplementedError):
         exchange.bulk_orders([ORDER], grouping="invalid")
-    with pytest.raises(NotImplementedError):
+    with pytest.raises(ValueError):
+        exchange.market_open("BTC", True, 0.001, cloid="foo")
+    with pytest.raises(ValueError):
         exchange.market_close("BTC", cloid="foo")
     with pytest.raises(ValueError):
         exchange.bulk_orders([ORDER] * 21)
@@ -897,7 +899,9 @@ def test_modify_uncertain_or_rejected(exchange, http, status):
 
 def test_modify_rejects_cloid_and_propagates_read_error(exchange, http):
     with pytest.raises(NotImplementedError):
-        exchange.modify_order(signing.Cloid.from_int(1), "BTC", True, 0.002, 48000, GTC)
+        exchange.modify_order(Cloid.from_int(1), "BTC", True, 0.002, 48000, GTC)
+    with pytest.raises(NotImplementedError):
+        exchange.modify_order(1, "BTC", True, 0.002, 48000, GTC, cloid=Cloid.from_int(1))
     assert len(http.calls) == 1
     http.reply(requests.Timeout())
     with pytest.raises(requests.Timeout):

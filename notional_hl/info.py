@@ -15,9 +15,12 @@ from notional_hl.perps import (
     perp_markets,
     spot_coin,
     spot_markets,
+    wire_cloid,
+    wire_oid,
 )
 from notional_hl.utils.constants import HL_MAINNET, HL_TESTNET, MAINNET_API_URL, TESTNET_API_URL, market_endpoint
-from notional_hl.utils.types import Meta, SpotMeta, SpotMetaAndAssetCtxs, Subscription
+from notional_hl.utils.error import ServerError
+from notional_hl.utils.types import Cloid, Meta, SpotMeta, SpotMetaAndAssetCtxs, Subscription
 from notional_hl.websocket_manager import USER_CHANNELS, UserWebsocketManager, WebsocketManager
 
 
@@ -205,7 +208,7 @@ class Info:  # pylint: disable=too-many-instance-attributes
         kind = row.get("orderType")
         condition = row.get("triggerCondition")
         if not row.get("isTrigger"):
-            if condition in ("tp", "sl") and kind in ("limit", "market"):
+            if condition in ("tp", "sl") and kind in ("limit", "market", "Limit", "Market"):
                 # Hyperliquid labels the execution separately from the armed trigger, even for a market stop.
                 label = "Take Profit" if condition == "tp" else "Stop"
                 row.update(
@@ -229,6 +232,8 @@ class Info:  # pylint: disable=too-many-instance-attributes
         if kind in ("stop_market", "stop_limit"):
             label = "Take Profit" if condition == "tp" else "Stop"
             row["orderType"] = f'{label} {kind.split("_")[-1].title()}'
+            row["tif"] = None
+        elif kind in ("Stop Market", "Stop Limit", "Take Profit Market", "Take Profit Limit"):
             row["tif"] = None
 
     def user_fills(self, address: str) -> Any:
@@ -268,6 +273,37 @@ class Info:  # pylint: disable=too-many-instance-attributes
 
     def _orders(self, history: list[dict[str, Any]]) -> list[dict[str, Any]]:
         return [dict(entry, order=row) for entry in history if (row := self._row(entry["order"]))]
+
+    def _order_status(self, user: str, raw_oid: str) -> Any:
+        reply = self._read("orderStatus", user, oid=raw_oid)
+        if not isinstance(reply, dict):
+            raise ServerError(200, "Malformed orderStatus response")
+        status = reply.get("status")
+        if status == "unknownOid":
+            return {"status": "unknownOid"}
+        entry = reply.get("order")
+        if status != "order" or not isinstance(entry, dict) or not isinstance(entry.get("order"), dict):
+            raise ServerError(200, "Malformed orderStatus response")
+        entry_status = entry.get("status")
+        timestamp = entry.get("statusTimestamp")
+        if not isinstance(entry_status, str) or not entry_status:
+            raise ServerError(200, "Malformed orderStatus response")
+        if not isinstance(timestamp, int) or isinstance(timestamp, bool):
+            raise ServerError(200, "Malformed orderStatus response")
+        try:
+            mapped = self._row(entry["order"])
+        except (KeyError, ValueError, TypeError) as exc:
+            raise ServerError(200, "Malformed orderStatus response") from exc
+        if mapped is None:
+            return {"status": "unknownOid"}
+        self._order_labels(mapped)
+        return {**reply, "order": {**entry, "order": mapped}}
+
+    def query_order_by_oid(self, user: str, oid: int) -> Any:
+        return self._order_status(user, wire_oid(oid))
+
+    def query_order_by_cloid(self, user: str, cloid: Cloid) -> Any:
+        return self._order_status(user, wire_cloid(cloid))
 
     def query_perp_deploy_auction_status(self) -> Any:
         return self.post("/info", {"type": "perpDeployAuctionStatus"})

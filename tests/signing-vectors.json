@@ -183,6 +183,104 @@
         "s": "0x5d66e2958827ded3fa982a987f3919b38f68262dec3dc265b9d3eb59602ae149",
         "v": 27
       }
+    },
+    {
+      "mainnet": false,
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": "00020000",
+            "b": true,
+            "p": "49000",
+            "s": "0.001",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Gtc"
+              }
+            },
+            "c": "0x0123456789abcdef0123456789abcdef"
+          }
+        ],
+        "grouping": "na"
+      },
+      "nonce": 1700000000000,
+      "signature": {
+        "r": "0x5366f47a123ae60da05886b134956738a4a68b99d0be1dd716c8b7e1c4169510",
+        "s": "0x62502456b736bd681080c29cf8cedc57553ce5b5b3f5628153ef6d12ed71c0d7",
+        "v": 27
+      }
+    },
+    {
+      "mainnet": true,
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": "00020000",
+            "b": true,
+            "p": "49000",
+            "s": "0.001",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Gtc"
+              }
+            },
+            "c": "0x0123456789ABCDEF0123456789ABCDEF"
+          }
+        ],
+        "grouping": "na"
+      },
+      "nonce": 1700000000000,
+      "expiry": 1700000060000,
+      "signature": {
+        "r": "0x1154fe9214744d6be466b2688bb45b3d2ba4551fbfd7b823e2818d516d502a18",
+        "s": "0x56282b91031d8246aac7163fd31f11ea48b457959e3f52cfb7d93abba3ba15bf",
+        "v": 28
+      }
+    },
+    {
+      "mainnet": false,
+      "action": {
+        "type": "cancelByCloid",
+        "cancels": [
+          {
+            "asset": "00020000",
+            "cloid": "0x0123456789abcdef0123456789abcdef"
+          }
+        ]
+      },
+      "nonce": 1700000000000,
+      "signature": {
+        "r": "0x30ea8aead9a5d0f4d2027d213853cbbe3e7885a01284fcff0cc164e4715457e5",
+        "s": "0x0c744810a2f40df3e3d8f6e883e3dd84fff630828915cbd10b6980cb248d2ed0",
+        "v": 28
+      }
+    },
+    {
+      "mainnet": true,
+      "action": {
+        "type": "cancelByCloid",
+        "cancels": [
+          {
+            "asset": "000304c5",
+            "cloid": "0x0123456789abcdef0123456789abcdef"
+          },
+          {
+            "asset": "00050000001e3660",
+            "cloid": "0xfedcba9876543210fedcba9876543210"
+          }
+        ]
+      },
+      "nonce": 1700000000000,
+      "expiry": 1700000060000,
+      "signature": {
+        "r": "0xfdfa67cc04704714f3ef7c25251713bdda3c02a77580b558d3b99b178d427eae",
+        "s": "0x54a02c2466743e435aef62853f672c50af7d8e3fbc84ed0b8a0e733ae0169df4",
+        "v": 28
+      }
     }
   ],
   "reads": [
