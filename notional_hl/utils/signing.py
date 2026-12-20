@@ -36,6 +36,8 @@ class TriggerOrderTypeWire(TypedDict):
 
 
 class OrderType(TypedDict, total=False):
+    """Specify exactly one of limit or trigger. For supported stop limits, use trigger with isMarket=False."""
+
     limit: LimitOrderType
     trigger: TriggerOrderType
 
@@ -219,17 +221,18 @@ def float_to_int(x: float, power: int) -> int:
 
 
 def order_type_to_wire(order_type: OrderType) -> OrderTypeWire:
+    if ("limit" in order_type) == ("trigger" in order_type):
+        raise ValueError("Expected exactly one of 'limit' or 'trigger'")
     if "limit" in order_type:
         return {"limit": order_type["limit"]}
-    elif "trigger" in order_type:
-        return {
-            "trigger": {
-                "isMarket": order_type["trigger"]["isMarket"],
-                "triggerPx": float_to_wire(order_type["trigger"]["triggerPx"]),
-                "tpsl": order_type["trigger"]["tpsl"],
-            }
+    trigger = order_type["trigger"]
+    return {
+        "trigger": {
+            "isMarket": trigger["isMarket"],
+            "triggerPx": float_to_wire(trigger["triggerPx"]),
+            "tpsl": trigger["tpsl"],
         }
-    raise ValueError("Invalid order type", order_type)
+    }
 
 
 def order_request_to_order_wire(order: OrderRequest, asset: int) -> OrderWire:
