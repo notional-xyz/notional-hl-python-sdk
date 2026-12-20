@@ -1103,6 +1103,20 @@ def internal_spot_fill_fixture():
     return raw, dict(fill, orderId=wire_oid(7), marketAssetId="00030045")
 
 
+def test_internal_spot_order_preserves_match_identity(exchange, http, internal_spot_fill):
+    raw, _ = internal_spot_fill
+    receipt = {field: raw[field] for field in ("executionSource", "matchId", "counterparty")}
+    http.reply(
+        {
+            "spotPairs": {"00030045": {"pairId": "00030045", "name": "BTC/USDC", "tokens": ["base", "quote"]}},
+            "assets": {"base": {"symbol": "UBTC", "szDecimals": 5}, "quote": {"symbol": "USDC"}},
+        },
+        envelope("order", order(7, "filled", totalSz="2", avgPx="4", **receipt)),
+    )
+    reply = exchange.market_open("BTC/USDC", False, 2, px=4)
+    assert outcomes(reply) == [{"filled": {"oid": 7, "totalSz": "2", "avgPx": "4", **receipt}}]
+
+
 def test_internal_spot_fill_preserves_match_identity(exchange, http, internal_spot_fill):
     raw, expected = internal_spot_fill
     http.reply([raw], [raw])

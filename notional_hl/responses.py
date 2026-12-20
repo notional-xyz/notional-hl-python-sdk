@@ -70,7 +70,11 @@ def order_status(item: dict[str, Any], *, in_batch: bool = False) -> Any:
     if status == "filled":
         # The node can confirm the executed quantity before the average price is available.
         if "avgPx" in item:
-            return {"filled": {"oid": oid, "totalSz": item["totalSz"], "avgPx": item["avgPx"]}}
+            filled = {"oid": oid, "totalSz": item["totalSz"], "avgPx": item["avgPx"]}
+            for field in ("executionSource", "matchId", "counterparty"):
+                if field in item:
+                    filled[field] = item[field]
+            return {"filled": filled}
     return {**item, "oid": oid}
 
 
