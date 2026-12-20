@@ -544,6 +544,33 @@ def test_fill_racing_cancel_is_only_read_on_request(exchange, http):
     assert exchange.info.user_fills(OWNER) == [dict(fill, oid=1)]
 
 
+def test_oversized_cancel_is_rejected_before_reading_items(exchange, http):
+    with pytest.raises(ValueError, match="256"):
+        exchange.bulk_cancel([{}] * 257)
+    assert len(http.calls) == 1
+
+
+def test_cancel_uses_original_market_and_id_across_requests(exchange, http):
+    selection = [{"coin": "BTC", "oid": 1}, {"coin": "ETH", "oid": 2}]
+
+    def reuse_requests(url, **kwargs):
+        if kwargs["json"].get("type") == "openOrders":
+            selection[0]["oid"] = 3
+        else:
+            assert kwargs["json"]["action"]["cancels"] == [{"a": ETH, "o": wire_oid(2)}]
+            selection[1]["oid"] = 4
+        return http.post(url, **kwargs)
+
+    http.reply(
+        [opened(1, "ETH", ETH), opened(2, "ETH", ETH), opened(3)],
+        envelope("cancel", {"pending": {"cloid": wire_oid(2)}}),
+    )
+    with patch.object(requests.Session, "post", side_effect=reuse_requests):
+        results = outcomes(exchange.bulk_cancel(selection))
+    assert "error" in results[0]
+    assert results[1]["pending"]["oid"] == 2
+
+
 def test_missing_order_never_sends_cancel(exchange, http):
     http.reply([])
     item = outcomes(exchange.cancel("BTC", 1))[0]
