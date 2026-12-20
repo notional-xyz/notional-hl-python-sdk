@@ -1,7 +1,5 @@
 """Notional market identifiers and exact wire amounts."""
 
-from typing import cast
-
 import re
 from dataclasses import dataclass
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
@@ -27,7 +25,10 @@ def wire_oid(oid: int) -> str:
 def wire_cloid(cloid: object) -> str:
     if not isinstance(cloid, Cloid):
         raise ValueError("Expected a Cloid")
-    return cast(str, cloid.to_raw())
+    raw = cloid.to_raw()
+    if not isinstance(raw, str) or not re.fullmatch("0x[0-9a-fA-F]{32}", raw):
+        raise ValueError("Expected a 128-bit hex Cloid")
+    return raw
 
 
 def parse_fill_oid(raw: str) -> int:

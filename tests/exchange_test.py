@@ -247,7 +247,7 @@ def test_reject_invalid_ids(exchange, http, invalid):
     ],
 )
 def test_unsupported_inputs_never_submit(exchange, http, fields):
-    with pytest.raises((ValueError, NotImplementedError)):
+    with pytest.raises(ValueError):
         exchange.bulk_orders([ORDER, {**ORDER, **fields}])
     assert len(http.calls) == 1
 
@@ -1933,12 +1933,20 @@ def test_query_order_by_oid_and_cloid(exchange, http):
 
 def test_query_order_validation_and_malformed_responses(exchange, http):
     cloid = Cloid.from_int(1)
+    non_hex_cloid = Cloid.from_str("0x" + "z" * 32)
     with pytest.raises(ValueError):
         exchange.info.query_order_by_oid("0x" + "9" * 40, 1)
     with pytest.raises(ValueError):
         exchange.info.query_order_by_oid(OWNER, -1)
     with pytest.raises(ValueError):
         exchange.info.query_order_by_cloid(OWNER, "0x" + "11" * 16)
+    with pytest.raises(ValueError):
+        exchange.info.query_order_by_cloid(OWNER, non_hex_cloid)
+    with pytest.raises(ValueError):
+        exchange.order("BTC", True, 0.001, 49000, {"limit": {"tif": "Gtc"}}, cloid=non_hex_cloid)
+    with pytest.raises(ValueError):
+        exchange.cancel_by_cloid("BTC", non_hex_cloid)
+    assert len(http.calls) == 1
 
     public_info = Info(constants.TESTNET_API_URL, True, {"universe": []}, {"tokens": [], "universe": []})
     with pytest.raises(ValueError):
@@ -1946,7 +1954,32 @@ def test_query_order_validation_and_malformed_responses(exchange, http):
     with pytest.raises(ValueError):
         public_info.query_order_by_cloid(OWNER, cloid)
 
-    for bad in ["oops", {}, {"status": "other"}, {"status": "order", "order": {}}]:
+    valid_row = {
+        "coin": "BTC",
+        "marketAssetId": BTC,
+        "oid": wire_oid(1),
+        "orderType": "Limit",
+        "isTrigger": False,
+        "triggerCondition": "N/A",
+    }
+    for bad in [
+        "oops",
+        {},
+        {"status": "other"},
+        {"status": "order", "order": {}},
+        {"status": "order", "order": {"order": valid_row, "statusTimestamp": 1}},
+        {"status": "order", "order": {"order": valid_row, "status": "", "statusTimestamp": 1}},
+        {"status": "order", "order": {"order": valid_row, "status": "open", "statusTimestamp": True}},
+        {"status": "order", "order": {"order": {"marketAssetId": BTC}, "status": "open", "statusTimestamp": 1}},
+        {
+            "status": "order",
+            "order": {
+                "order": {"coin": "BTC", "marketAssetId": BTC, "oid": "not-hex"},
+                "status": "open",
+                "statusTimestamp": 1,
+            },
+        },
+    ]:
         http.reply(bad)
         with pytest.raises(ServerError):
             exchange.info.query_order_by_oid(OWNER, 1)

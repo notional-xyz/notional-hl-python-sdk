@@ -282,8 +282,19 @@ class Info:  # pylint: disable=too-many-instance-attributes
         if status == "unknownOid":
             return {"status": "unknownOid"}
         entry = reply.get("order")
-        if status == "order" and isinstance(entry, dict) and isinstance(entry.get("order"), dict):
-            mapped = self._row(entry["order"])
+        if (
+            status == "order"
+            and isinstance(entry, dict)
+            and isinstance(entry.get("order"), dict)
+            and isinstance(entry.get("status"), str)
+            and entry["status"]
+            and isinstance(entry.get("statusTimestamp"), int)
+            and not isinstance(entry.get("statusTimestamp"), bool)
+        ):
+            try:
+                mapped = self._row(entry["order"])
+            except (KeyError, ValueError, TypeError) as exc:
+                raise ServerError(200, "Malformed orderStatus response") from exc
             if mapped is None:
                 return {"status": "unknownOid"}
             self._order_labels(mapped)
