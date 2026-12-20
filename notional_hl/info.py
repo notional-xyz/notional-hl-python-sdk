@@ -282,24 +282,22 @@ class Info:  # pylint: disable=too-many-instance-attributes
         if status == "unknownOid":
             return {"status": "unknownOid"}
         entry = reply.get("order")
-        if (
-            status == "order"
-            and isinstance(entry, dict)
-            and isinstance(entry.get("order"), dict)
-            and isinstance(entry.get("status"), str)
-            and entry["status"]
-            and isinstance(entry.get("statusTimestamp"), int)
-            and not isinstance(entry.get("statusTimestamp"), bool)
-        ):
-            try:
-                mapped = self._row(entry["order"])
-            except (KeyError, ValueError, TypeError) as exc:
-                raise ServerError(200, "Malformed orderStatus response") from exc
-            if mapped is None:
-                return {"status": "unknownOid"}
-            self._order_labels(mapped)
-            return {**reply, "order": {**entry, "order": mapped}}
-        raise ServerError(200, "Malformed orderStatus response")
+        if status != "order" or not isinstance(entry, dict) or not isinstance(entry.get("order"), dict):
+            raise ServerError(200, "Malformed orderStatus response")
+        entry_status = entry.get("status")
+        timestamp = entry.get("statusTimestamp")
+        if not isinstance(entry_status, str) or not entry_status:
+            raise ServerError(200, "Malformed orderStatus response")
+        if not isinstance(timestamp, int) or isinstance(timestamp, bool):
+            raise ServerError(200, "Malformed orderStatus response")
+        try:
+            mapped = self._row(entry["order"])
+        except (KeyError, ValueError, TypeError) as exc:
+            raise ServerError(200, "Malformed orderStatus response") from exc
+        if mapped is None:
+            return {"status": "unknownOid"}
+        self._order_labels(mapped)
+        return {**reply, "order": {**entry, "order": mapped}}
 
     def query_order_by_oid(self, user: str, oid: int) -> Any:
         return self._order_status(user, wire_oid(oid))
