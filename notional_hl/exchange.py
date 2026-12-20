@@ -134,7 +134,7 @@ class Exchange:  # pylint: disable=protected-access
         action = {"type": "order", "orders": wires, "grouping": grouping}
         reply = self._api.submit(action, self.expires_after)
         items = statuses(reply, "order", len(wires))
-        return result("order", [order_status(item) for item in items])
+        return result("order", [order_status(item, in_batch=len(items) > 1) for item in items])
 
     def _entry_defaults(self, name: str) -> tuple[float, Optional[Decimal]]:
         market = self.info._market(name)

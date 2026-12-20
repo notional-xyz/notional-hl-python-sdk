@@ -2,6 +2,8 @@
 
 from typing import Any
 
+from decimal import Decimal, InvalidOperation
+
 from notional_hl.perps import parse_oid
 from notional_hl.utils.error import ServerError
 
@@ -27,7 +29,17 @@ def result(kind: str, items: list[Any]) -> dict[str, Any]:
     return {"status": "ok", "response": {"type": kind, "data": {"statuses": items}}}
 
 
-def order_status(item: dict[str, Any]) -> Any:
+def _valid_amount(value: Any, *, allow_zero: bool = False) -> bool:
+    if not isinstance(value, str) or not value.isascii() or "_" in value or value.strip() != value:
+        return False
+    try:
+        amount = Decimal(value)
+    except InvalidOperation:
+        return False
+    return amount.is_finite() and (amount > 0 or (allow_zero and amount.is_zero()))
+
+
+def order_status(item: dict[str, Any], *, in_batch: bool = False) -> Any:
     try:
         oid = parse_oid(item["oid"])
         status = item["status"]
@@ -46,9 +58,16 @@ def order_status(item: dict[str, Any]) -> Any:
         if not isinstance(item.get("error"), str):
             raise ServerError(200, "Malformed rejection")
         return {**item, "oid": oid}
+    if status == "filled" or (status in ("partialFill", "canceled") and ("totalSz" in item or "avgPx" in item)):
+        # The node may book zero for a clamped reduction or a cancellation, without an average.
+        priced = "avgPx" in item
+        if not _valid_amount(item.get("totalSz"), allow_zero=not priced) or (
+            priced and not _valid_amount(item["avgPx"])
+        ):
+            if in_batch:
+                return {"oid": oid, "status": "unknown", "code": "MALFORMED_FILL"}
+            raise ServerError(200, "Malformed fill. Outcome unknown.")
     if status == "filled":
-        if not isinstance(item.get("totalSz"), str) or ("avgPx" in item and not isinstance(item["avgPx"], str)):
-            raise ServerError(200, "Malformed fill")
         # The node can confirm the executed quantity before the average price is available.
         if "avgPx" in item:
             return {"filled": {"oid": oid, "totalSz": item["totalSz"], "avgPx": item["avgPx"]}}

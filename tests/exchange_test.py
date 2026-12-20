@@ -368,6 +368,40 @@ def test_reject_unsupported_options(exchange, http):
     assert len(http.calls) == 1
 
 
+@pytest.mark.parametrize("field", ["totalSz", "avgPx"])
+@pytest.mark.parametrize("bad", ["", "NaN", "Infinity", "0", "-0.01", "1_000"])
+def test_invalid_fill_amount_is_uncertain(exchange, http, field, bad):
+    amounts = {"totalSz": "0.001", "avgPx": "49000"}
+    amounts[field] = bad
+    http.reply(envelope("order", order(status="filled", **amounts)))
+    with pytest.raises(ServerError, match="Outcome unknown"):
+        exchange.bulk_orders([ORDER])
+    assert len(http.calls) == 2
+
+
+@pytest.mark.parametrize("status", ["filled", "partialFill", "canceled"])
+def test_zero_booked_size_without_average_is_preserved(exchange, http, status):
+    http.reply(envelope("order", order(1, status, totalSz="0")))
+    assert outcomes(exchange.bulk_orders([ORDER])) == [{"oid": 1, "status": status, "totalSz": "0"}]
+
+
+@pytest.mark.parametrize("status", ["partialFill", "canceled"])
+def test_invalid_partial_execution_is_uncertain(exchange, http, status):
+    http.reply(envelope("order", order(1, status, totalSz="1", avgPx="NaN")))
+    with pytest.raises(ServerError, match="Outcome unknown"):
+        exchange.bulk_orders([ORDER])
+
+
+def test_invalid_fill_keeps_sibling_results(exchange, http):
+    http.reply(envelope("order", order(1), order(2, "filled", totalSz="NaN"), order(3, "filled", totalSz="1e-5")))
+    first, uncertain, last = outcomes(exchange.bulk_orders([ORDER] * 3))
+    assert first == {"resting": {"oid": 1}}
+    assert uncertain["status"] == "unknown" and uncertain["oid"] == 2
+    assert "filled" not in uncertain and "error" not in uncertain
+    assert last == {"status": "filled", "oid": 3, "totalSz": "1e-5"}
+    assert len(http.calls) == 2
+
+
 def test_mixed_order_responses(exchange, http):
     details = {"totalSz": "0.0005", "avgPx": "49000"}
     items = [
