@@ -690,6 +690,23 @@ def test_close_on_unselected_dex_only_resolves_market_for_a_position(exchange, h
     assert [body["type"] for _, body, _ in http.calls[1:]] == ["account", "account"]
 
 
+@pytest.mark.parametrize("szi,is_buy", [("2.5", False), ("-2.5", True)])
+def test_zero_close_size_is_not_a_full_close(exchange, http, szi, is_buy):
+    http.reply({"assetPositions": [{"position": {"coin": "BTC", "szi": szi}}]}, envelope("order", order()))
+    with pytest.raises(ValueError, match="close size"):
+        exchange.market_close("BTC", sz=0.0, px=50000)
+    exchange.market_close("BTC", sz=None, px=50000)
+    wire = http.calls[-1][1]["action"]["orders"][0]
+    assert (wire["b"], wire["s"], wire["r"]) == (is_buy, "2.5", True)
+
+
+@pytest.mark.parametrize("sz", [True, False, -1, float("nan"), float("inf"), Decimal("-0")])
+def test_invalid_close_size_stops_before_account_read(exchange, http, sz):
+    with pytest.raises(ValueError, match="close size"):
+        exchange.market_close("BTC", sz=sz)
+    assert [body["type"] for _, body, _ in http.calls] == ["perpMeta"]
+
+
 def test_short_partial_close_and_explicit_price(exchange, http):
     position = {"assetPositions": [{"position": {"coin": "BTC", "szi": "-0.01"}}]}
     http.reply(position, envelope("order", order()))
