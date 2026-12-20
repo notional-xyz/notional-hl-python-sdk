@@ -1141,6 +1141,35 @@ def test_account_fills_include_closures_and_unselected_dex(exchange, http):
     assert all(url.endswith("/info") for url, _, _ in http.calls)
 
 
+@pytest.mark.parametrize("visible", [0, 1999])
+def test_fill_page_uses_unfiltered_count_and_boundary(exchange, http, visible):
+    foreign = {"orderId": wire_oid(1), "coin": "other", "marketAssetId": "1001" + "0" * 64, "time": 2000}
+    rows = [dict(FILLS[0], time=i, tid=i) for i in range(1, visible + 1)]
+    rows.extend(dict(foreign, time=i, tid=i) for i in range(visible + 1, 2001))
+    http.reply(rows, [rows[-1], dict(FILLS[0], time=2001, tid=2001)])
+    page = exchange.info.user_fills_by_time_page(OWNER, 1, 2001)
+    assert len(page.fills) == visible and page.raw_count == 2000
+    assert page.at_limit and page.last_time == 2000
+    more = exchange.info.user_fills_by_time_page(OWNER, page.last_time, 2001)
+    assert not more.at_limit and more.raw_count == 2
+    assert [row["tid"] for row in more.fills] == [2001]
+    assert [body["startTime"] for _, body, _ in http.calls[1:]] == [1, 2000]
+
+
+@pytest.mark.parametrize("time", [None, True, "42", 40, 2001, 2**53])
+def test_invalid_fill_time_cannot_advance_page(exchange, http, time):
+    http.reply([dict(FILLS[0], time=time)] * 2000)
+    page = exchange.info.user_fills_by_time_page(OWNER, 41, 2000)
+    assert page.at_limit and page.last_time is None
+
+
+def test_empty_fill_page_has_no_boundary(exchange, http):
+    http.reply([])
+    page = exchange.info.user_fills_by_time_page(OWNER, 0)
+    assert page.fills == [] and page.raw_count == 0
+    assert page.last_time is None and not page.at_limit
+
+
 def test_history_and_dex_filters_are_independent_of_trading(exchange, http):
     rows = [opened(), opened(2, "idx:IDX0", IDX)]
     http.reply(

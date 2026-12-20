@@ -1,4 +1,4 @@
-from typing import Any, Callable, Optional, cast
+from typing import Any, Callable, NamedTuple, Optional, cast
 
 from decimal import Decimal, InvalidOperation
 from itertools import count
@@ -19,6 +19,18 @@ from notional_hl.perps import (
 from notional_hl.utils.constants import HL_MAINNET, HL_TESTNET, MAINNET_API_URL, TESTNET_API_URL, market_endpoint
 from notional_hl.utils.types import Meta, SpotMeta, SpotMetaAndAssetCtxs, Subscription
 from notional_hl.websocket_manager import USER_CHANNELS, UserWebsocketManager, WebsocketManager
+
+
+class FillPage(NamedTuple):
+    """One oldest-first response, with the boundary measured before market filtering."""
+
+    fills: list[dict[str, Any]]
+    raw_count: int
+    last_time: Optional[int]
+
+    @property
+    def at_limit(self) -> bool:
+        return self.raw_count >= 2000
 
 
 class Info:  # pylint: disable=too-many-instance-attributes
@@ -225,11 +237,25 @@ class Info:  # pylint: disable=too-many-instance-attributes
     def user_fills_by_time(
         self, address: str, start_time: int, end_time: Optional[int] = None, aggregate_by_time: Optional[bool] = False
     ) -> Any:
-        return self._fills(
-            self._read(
-                "userFillsByTime", address, startTime=start_time, endTime=end_time, aggregateByTime=aggregate_by_time
-            )
+        """Return filtered fills. Use user_fills_by_time_page for pagination."""
+        return self.user_fills_by_time_page(address, start_time, end_time, aggregate_by_time).fills
+
+    def user_fills_by_time_page(
+        self, address: str, start_time: int, end_time: Optional[int] = None, aggregate_by_time: Optional[bool] = False
+    ) -> FillPage:
+        """Read one page. At the limit, resume inclusively at last_time and deduplicate overlaps."""
+        rows = self._read(
+            "userFillsByTime", address, startTime=start_time, endTime=end_time, aggregateByTime=aggregate_by_time
         )
+        last = rows[-1].get("time") if rows else None
+        if (
+            not isinstance(last, int)
+            or isinstance(last, bool)
+            or not start_time <= last < 2**53
+            or (end_time is not None and last > end_time)
+        ):
+            last = None
+        return FillPage(self._fills(rows), len(rows), last)
 
     def _fills(self, fills: list[dict[str, Any]]) -> list[dict[str, Any]]:
         return [mapped for row in fills if row.get("orderId") and (mapped := self._row(row, "orderId"))]
