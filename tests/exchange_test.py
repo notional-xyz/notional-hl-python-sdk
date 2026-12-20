@@ -1204,11 +1204,35 @@ def test_stopped_private_socket_requires_explicit_recovery(exchange, authenticat
         assert not worker.ws_ready
         with pytest.raises(RuntimeError, match="disconnect_websocket"):
             info.subscribe(sub, Mock())
+        with pytest.raises(RuntimeError, match="disconnect_websocket"):
+            info.unsubscribe(sub, first)
+        worker.on_open(ws)
+        assert not worker.ws_ready
         assert info.wait_for_websocket_close(private=True, timeout=0)
         info.disconnect_websocket()
         assert info.subscribe(sub, Mock()) != first
         assert app.call_count == 2
         assert not info.wait_for_websocket_close(private=True, timeout=0)
+        info.disconnect_websocket()
+
+
+def test_rejected_private_auth_marks_socket_stopped(exchange):
+    info = exchange.info
+    sub = {"type": "orderUpdates", "user": OWNER}
+    with patch("notional_hl.websocket_manager.websocket.WebSocketApp") as app, patch(
+        "notional_hl.websocket_manager.WebsocketManager.start"
+    ):
+        sub_id = info.subscribe(sub, Mock())
+        ws = app.return_value
+        app.call_args.kwargs["on_open"](ws)
+        app.call_args.kwargs["on_message"](
+            ws, json.dumps({"channel": "authResponse", "data": {"ok": False, "kind": "user", "user": OWNER}})
+        )
+        assert info.wait_for_websocket_close(private=True, timeout=0)
+        with pytest.raises(RuntimeError, match="disconnect_websocket"):
+            info.subscribe({"type": "userFills", "user": OWNER}, Mock())
+        with pytest.raises(RuntimeError, match="disconnect_websocket"):
+            info.unsubscribe(sub, sub_id)
         info.disconnect_websocket()
 
 
