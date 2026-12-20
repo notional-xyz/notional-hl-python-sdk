@@ -219,19 +219,22 @@ class Exchange:  # pylint: disable=protected-access
         return self.bulk_cancel([{"coin": name, "oid": oid}])
 
     def bulk_cancel(self, cancel_requests: list[CancelRequest]) -> Any:
-        if not 1 <= len(cancel_requests) <= 256:
+        # Snapshot caller-owned fields before spot metadata or open orders can block.
+        batch = cancel_requests[:257]
+        if not 1 <= len(batch) <= 256:
             raise ValueError("Expected 1–256 cancellations")
-        ids = [wire_oid(req["oid"]) for req in cancel_requests]
+        selection = [(req["coin"], req["oid"]) for req in batch]
+        ids = [wire_oid(oid) for _, oid in selection]
         if len(set(ids)) != len(ids):
             raise ValueError("Duplicate cancel order ID")
-        assets = [self.info._market(req["coin"]).asset for req in cancel_requests]
+        assets = [self.info._market(coin).asset for coin, _ in selection]
         # The node selects by owner and ID alone. Verify the market before sending.
         opened = {row["oid"]: row["marketAssetId"] for row in self.info._open_orders(self.account_address)}
         output: list[Any] = [None] * len(ids)
         cancels = []
         indices = []
         for i, asset in enumerate(assets):
-            oid = cancel_requests[i]["oid"]
+            oid = selection[i][1]
             if oid not in opened:
                 output[i] = {"error": "Cancel not sent. No matching open order.", "oid": oid}
             elif opened[oid] != asset:
@@ -243,7 +246,7 @@ class Exchange:  # pylint: disable=protected-access
         if cancels:
             reply = self._api.submit({"type": "cancel", "cancels": cancels}, self.expires_after)
             for i, item in zip(indices, statuses(reply, "cancel", len(cancels))):
-                output[i] = cancel_status(item, cancel_requests[i]["oid"])
+                output[i] = cancel_status(item, selection[i][1])
         return result("cancel", output)
 
     def cancel_by_cloid(self, name: str, cloid: Cloid) -> Any:
