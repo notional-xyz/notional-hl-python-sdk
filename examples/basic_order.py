@@ -1,42 +1,27 @@
-import json
+"""Place one resting BTC bid below today's mid and cancel it."""
 
-import example_utils
-
-from hyperliquid.utils import constants
+from local_client import connect, reference_price
 
 
-def main():
-    address, info, exchange = example_utils.setup(base_url=constants.TESTNET_API_URL, skip_ws=True)
-
-    # Get the user state and print out position information
-    user_state = info.user_state(address)
-    positions = []
-    for position in user_state["assetPositions"]:
-        positions.append(position["position"])
-    if len(positions) > 0:
-        print("positions:")
-        for position in positions:
-            print(json.dumps(position, indent=2))
-    else:
-        print("no open positions")
-
-    # Place an order that should rest by setting the price very low
-    order_result = exchange.order("ETH", True, 0.2, 1100, {"limit": {"tif": "Gtc"}})
-    print(order_result)
-
-    # Query the order status by oid
-    if order_result["status"] == "ok":
-        status = order_result["response"]["data"]["statuses"][0]
-        if "resting" in status:
-            order_status = info.query_order_by_oid(address, status["resting"]["oid"])
-            print("Order status by oid:", order_status)
-
-    # Cancel the order
-    if order_result["status"] == "ok":
-        status = order_result["response"]["data"]["statuses"][0]
-        if "resting" in status:
-            cancel_result = exchange.cancel("ETH", status["resting"]["oid"])
-            print(cancel_result)
+def main() -> None:
+    exchange = connect()
+    # Two percent under the mid rests on the book. Prices take at most five significant figures.
+    px = float(f"{reference_price('BTC') * 0.98:.5g}")
+    result = exchange.order("BTC", True, 0.001, px, {"limit": {"tif": "Gtc"}})
+    item = result["response"]["data"]["statuses"][0]
+    if "resting" not in item:
+        raise RuntimeError(f"Expected a resting bid. Check account and fills before retrying. {item}")
+    oid = item["resting"]["oid"]
+    print(f"Resting BTC order {oid}")
+    try:
+        orders = exchange.info.open_orders(exchange.account_address)
+        if not any(row["oid"] == oid for row in orders):
+            raise RuntimeError(f"Check order history and fills for {oid}")
+    finally:
+        cancel = exchange.cancel(name="BTC", oid=oid)
+        if cancel["response"]["data"]["statuses"] != ["success"]:
+            raise RuntimeError(f"Cancel unconfirmed for {oid}. Check account and fills. {cancel}")
+    print(f"Canceled BTC order {oid}")
 
 
 if __name__ == "__main__":

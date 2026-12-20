@@ -1,40 +1,36 @@
-import time
+"""Open and close a long on an empty local test account."""
 
-import example_utils
+from typing import Any
 
-from hyperliquid.utils import constants
+from local_client import connect, reference_price
 
 
-def main():
-    address, info, exchange = example_utils.setup(constants.TESTNET_API_URL, skip_ws=True)
+def confirmed_fill(item: dict[str, Any]) -> bool:
+    # A committed fill can arrive before the average price is available.
+    return "filled" in item or item.get("status") == "filled"
 
-    coin = "ETH"
-    is_buy = False
-    sz = 0.05
 
-    print(f"We try to Market {'Buy' if is_buy else 'Sell'} {sz} {coin}.")
-
-    order_result = exchange.market_open(coin, is_buy, sz, None, 0.01)
-    if order_result["status"] == "ok":
-        for status in order_result["response"]["data"]["statuses"]:
-            try:
-                filled = status["filled"]
-                print(f'Order #{filled["oid"]} filled {filled["totalSz"]} @{filled["avgPx"]}')
-            except KeyError:
-                print(f'Error: {status["error"]}')
-
-        print("We wait for 2s before closing")
-        time.sleep(2)
-
-        print(f"We try to Market Close all {coin}.")
-        order_result = exchange.market_close(coin)
-        if order_result["status"] == "ok":
-            for status in order_result["response"]["data"]["statuses"]:
-                try:
-                    filled = status["filled"]
-                    print(f'Order #{filled["oid"]} filled {filled["totalSz"]} @{filled["avgPx"]}')
-                except KeyError:
-                    print(f'Error: {status["error"]}')
+def main() -> None:
+    exchange = connect()
+    if exchange.info.user_state(exchange.account_address)["assetPositions"]:
+        raise RuntimeError("Use an empty local test account")
+    # A local node serves no public prices, so pass today's mid as the reference price.
+    px = reference_price("BTC")
+    result = exchange.market_open("BTC", True, 0.001, px=px)
+    item = result["response"]["data"]["statuses"][0]
+    if not confirmed_fill(item):
+        raise RuntimeError(f"Check position and fills before retrying. {item}")
+    print("Opened", item)
+    result = exchange.market_close("BTC", px=px)
+    close = result["response"]["data"]["statuses"][0] if result is not None else None
+    if not close or not confirmed_fill(close):
+        raise RuntimeError(f"Close unconfirmed. Check position and fills. {result}")
+    positions = exchange.info.user_state(exchange.account_address)["assetPositions"]
+    for entry in positions:
+        position = entry["position"]
+        if position["coin"] == "BTC" and float(position["szi"]):
+            raise RuntimeError(f"{position['szi']} BTC remaining after close. Check position and fills.")
+    print("Closed", close)
 
 
 if __name__ == "__main__":

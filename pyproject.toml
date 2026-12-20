@@ -4,23 +4,23 @@ requires = ["poetry-core>=2.0.0"]
 build-backend = "poetry.core.masonry.api"
 
 [tool.poetry]
-name = "hyperliquid-python-sdk"
-version = "0.24.1"
-description = "SDK for Hyperliquid API trading with Python."
+name = "notional-hl-python-sdk"
+version = "0.1.0"
+description = "Trade Hyperliquid perpetuals via Notional."
 readme = "README.md"
-authors = ["Hyperliquid <hello@hyperliquid.xyz>"]
+authors = ["Notional"]
 license = "MIT"
-repository = "https://github.com/hyperliquid-dex/hyperliquid-python-sdk"
-homepage = "https://github.com/hyperliquid-dex/hyperliquid-python-sdk"
+repository = "https://github.com/notional-xyz/notional-hl-python-sdk"
+homepage = "https://github.com/notional-xyz/notional-hl-python-sdk"
 packages = [
-  { include = "hyperliquid" },
+  { include = "notional_hl" },
 ]
 
 # Keywords description https://python-poetry.org/docs/pyproject/#keywords
-keywords = []  #! Update me
+keywords = ["notional", "hyperliquid", "perpetuals"]
 
 # Pypi classifiers: https://pypi.org/classifiers/
-classifiers = [  #! Update me
+classifiers = [
   "Development Status :: 3 - Alpha",
   "Intended Audience :: Developers",
   "Operating System :: OS Independent",
@@ -32,11 +32,8 @@ classifiers = [  #! Update me
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
 ]
-
-[tool.poetry.scripts]
-# Entry points for the package https://python-poetry.org/docs/pyproject/#scripts
-"hyperliquid-python-sdk" = "hyperliquid.__main__:app"
 
 [tool.poetry.dependencies]
 python = "^3.9"
@@ -45,6 +42,7 @@ eth-account = ">=0.10.0,<0.14.0"
 websocket-client = "^1.5.1"
 requests = "^2.31.0"
 msgpack = "^1.0.5"
+typing-extensions = ">=4.0.0"
 
 [tool.poetry.group.dev.dependencies]
 python = "^3.10"
@@ -58,7 +56,6 @@ coverage = "^7.6.10"
 pytest-cov = "^6.0.0"
 vcrpy = { version = "^7.0.0", python = "3.10.10" }
 types-requests = "^2.31.0"
-lz4 = "^4.3"
 
 [tool.black]
 line-length = 120
@@ -142,9 +139,9 @@ addopts = [
   "--tb=short",
   "--doctest-modules",
   "--doctest-continue-on-failure",
-  "--record-mode=once",
+  "--record-mode=none",
   "--cov-report=html",
-  "--cov=hyperliquid"
+  "--cov=notional_hl"
 ]
 
 [tool.coverage.run]

@@ -1,0 +1,90 @@
+"""Translate only equivalent outcomes. Never collapse an uncertain order into a rejection."""
+
+from typing import Any
+
+from notional_hl.perps import parse_oid
+from notional_hl.utils.error import ServerError
+
+
+def statuses(reply: Any, kind: str, count: int) -> list[dict[str, Any]]:
+    try:
+        response = reply["response"]
+        items = response["data"]["statuses"]
+        if (
+            reply["status"] == "ok"
+            and response["type"] == kind
+            and isinstance(items, list)
+            and len(items) == count
+            and all(isinstance(item, dict) for item in items)
+        ):
+            return items
+    except (TypeError, KeyError):
+        pass
+    raise ServerError(200, f"Malformed {kind} response. Outcome unknown.")
+
+
+def result(kind: str, items: list[Any]) -> dict[str, Any]:
+    return {"status": "ok", "response": {"type": kind, "data": {"statuses": items}}}
+
+
+def order_status(item: dict[str, Any]) -> Any:
+    try:
+        oid = parse_oid(item["oid"])
+        status = item["status"]
+    except (KeyError, ValueError) as exc:
+        raise ServerError(200, "Malformed order result") from exc
+    if not isinstance(status, str) or not status:
+        raise ServerError(200, "Malformed order status")
+    if status == "accepted":
+        return {"resting": {"oid": oid}}
+    if status == "pending_trigger":
+        # A committed, armed stop is already cancellable, even before it fires.
+        return {**item, "oid": oid, "resting": {"oid": oid}}
+    if status == "pending_parent_fill":
+        return "waitingForFill"
+    if status == "rejected":
+        if not isinstance(item.get("error"), str):
+            raise ServerError(200, "Malformed rejection")
+        return {**item, "oid": oid}
+    if status == "filled":
+        if not isinstance(item.get("totalSz"), str) or ("avgPx" in item and not isinstance(item["avgPx"], str)):
+            raise ServerError(200, "Malformed fill")
+        # The node can confirm the executed quantity before the average price is available.
+        if "avgPx" in item:
+            return {"filled": {"oid": oid, "totalSz": item["totalSz"], "avgPx": item["avgPx"]}}
+    return {**item, "oid": oid}
+
+
+def cancel_status(item: dict[str, Any], oid: int) -> Any:
+    if len(item.keys() & {"success", "pending", "error"}) == 1:
+        if isinstance(item.get("pending"), dict):
+            return {"pending": {**item["pending"], "oid": oid}}
+        if isinstance(item.get("error"), str):
+            return {"error": item["error"]}
+        if item.get("success") is True:
+            return "success"
+    raise ServerError(200, "Malformed cancel result")
+
+
+def modify_status(item: dict[str, Any]) -> dict[str, Any]:
+    if len(item.keys() & {"resting", "pending", "unknown", "error"}) != 1:
+        raise ServerError(200, "Malformed modify result")
+    for kind in ("resting", "pending", "unknown"):
+        if kind in item:
+            try:
+                details = item[kind]
+                oid = parse_oid(details["oid" if kind == "resting" else "cloid"])
+                return {**item, kind: {**details, "oid": oid}}
+            except (ValueError, TypeError, KeyError) as exc:
+                raise ServerError(200, "Malformed modify result") from exc
+    if isinstance(item.get("error"), str):
+        return item
+    raise ServerError(200, "Malformed modify result")
+
+
+def account_status(reply: Any) -> dict[str, Any]:
+    if not isinstance(reply, dict) or not isinstance(reply.get("success"), bool):
+        raise ServerError(200, "Malformed account update result")
+    if reply["success"]:
+        return {"status": "ok", "response": {"type": "default"}}
+    return {"status": "err", "response": reply.get("message") or reply.get("error") or "Request rejected"}

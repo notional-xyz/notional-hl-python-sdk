@@ -1,0 +1,198 @@
+{
+  "orders": [
+    {
+      "mainnet": false,
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": "00020000",
+            "b": true,
+            "p": "49000",
+            "s": "0.001",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Gtc"
+              }
+            }
+          }
+        ],
+        "grouping": "na"
+      },
+      "nonce": 1700000000000,
+      "signature": {
+        "r": "0x936b47cf2707f42641a7c7783bac18d0842897c27e2e6680dca1b7d62e1c279f",
+        "s": "0x6aa9b966aa83d888ecafb8f6c2362930857d66224a39f4ae558a4abd7a3e95c5",
+        "v": 28
+      }
+    },
+    {
+      "mainnet": false,
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": "00020000",
+            "b": true,
+            "p": "49000",
+            "s": "0.001",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Gtc"
+              }
+            }
+          }
+        ],
+        "grouping": "na"
+      },
+      "nonce": 1700000000000,
+      "expiry": 1700000060000,
+      "signature": {
+        "r": "0x2ff237ffaeb6beaa220ecb0ede44547ee677d98f3fa1d49f1f250acf1dee213f",
+        "s": "0x3166a7c95448baf7318b18d3147423a061e4ef26c6dc2dfb3e47a1519f0cd8d6",
+        "v": 28
+      }
+    },
+    {
+      "mainnet": false,
+      "action": {
+        "type": "cancel",
+        "cancels": [
+          {
+            "a": "00020000",
+            "o": "0x0000abcdef9876543210123456789abc"
+          }
+        ]
+      },
+      "nonce": 1700000000000,
+      "signature": {
+        "r": "0x95a15c7067ba02b1d7257f1a566d3b34a2c580bdfc338c3193273b70e1593335",
+        "s": "0x1ed8f211f1695f762be6ccb11f2dd02df866b332dbf3444b18b73c4087028d6b",
+        "v": 27
+      }
+    },
+    {
+      "mainnet": false,
+      "action": {
+        "type": "cancel",
+        "cancels": [
+          {
+            "a": "00020000",
+            "o": "0x0000abcdef9876543210123456789abc"
+          }
+        ]
+      },
+      "nonce": 1700000000000,
+      "expiry": 1700000060000,
+      "signature": {
+        "r": "0xa83e1476a067bd84423304694f6e14c4a207944f785b35b4f75a14d4c5e601aa",
+        "s": "0x37bf41603d87750522f5d25e63a5158b35ed28cb3db4cb4e5952016dbdc9e08f",
+        "v": 28
+      }
+    },
+    {
+      "mainnet": true,
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": "00020000",
+            "b": true,
+            "p": "49000",
+            "s": "0.001",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Gtc"
+              }
+            }
+          }
+        ],
+        "grouping": "na"
+      },
+      "nonce": 1700000000000,
+      "signature": {
+        "r": "0x681b24705cd5b6cc1a7a66d7965f184db0493107bbbc8de4ee9f68e5a57c9e90",
+        "s": "0x6564c3e79d4e6fb75f8bfb758a1fc85efb4c51f5117611defba5649eed32c404",
+        "v": 27
+      }
+    },
+    {
+      "mainnet": true,
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": "00020000",
+            "b": true,
+            "p": "49000",
+            "s": "0.001",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Gtc"
+              }
+            }
+          }
+        ],
+        "grouping": "na"
+      },
+      "nonce": 1700000000000,
+      "expiry": 1700000060000,
+      "signature": {
+        "r": "0xefbe6d76144a8f8be0c605122a8ea3af32d2d1226a12c9594e9669372841aaec",
+        "s": "0x035327c0da54437ef6a4401847b2cedf39e2c9cec4eabc932617dbc5308145af",
+        "v": 27
+      }
+    },
+    {
+      "mainnet": true,
+      "action": {
+        "type": "cancel",
+        "cancels": [
+          {
+            "a": "00020000",
+            "o": "0x0000abcdef9876543210123456789abc"
+          }
+        ]
+      },
+      "nonce": 1700000000000,
+      "signature": {
+        "r": "0x33f7af3308c10ccc8052c3643ea2b083dc60e2c4d439348eee12baad3f986c1b",
+        "s": "0x6f2f377fa8c9415daf5acc5a8367f87a1b49c8ed08b1f6fb718e997e70587a2e",
+        "v": 27
+      }
+    },
+    {
+      "mainnet": true,
+      "action": {
+        "type": "cancel",
+        "cancels": [
+          {
+            "a": "00020000",
+            "o": "0x0000abcdef9876543210123456789abc"
+          }
+        ]
+      },
+      "nonce": 1700000000000,
+      "expiry": 1700000060000,
+      "signature": {
+        "r": "0x33bca444f323e6f7f05d1bfd9febf52e566e5ed1cba892845c79bf99670bbf3f",
+        "s": "0x5d66e2958827ded3fa982a987f3919b38f68262dec3dc265b9d3eb59602ae149",
+        "v": 27
+      }
+    }
+  ],
+  "reads": [
+    {
+      "mainnet": false,
+      "header": "NotionalRead eyJtZXNzYWdlIjp7ImNyZWRlbnRpYWxWZXJzaW9uIjoxLCJub3Rpb25hbENoYWluIjoiVGVzdG5ldCIsInVzZXIiOiIweDMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMiLCJpc3N1ZWRBdCI6MTcwMDAwMDAwMCwiZXhwaXJlc0F0IjoxNzAwMDAwOTAwfSwic2lnbmF0dXJlIjoiMHhjODI0N2NiYjJlOTYzODM3Y2NjNmRjOGYxMzUyNTNlNzA4M2E3OWEwMWU1YzQ3ZjMxYzNmMTUyNjk4NGEyNjJiNjYzOWRhMjMyNTIzZWYzYWEzZTIyZjYxZWQyZjQ4YTk2YzU2NjVmMmI5ODdiZGVjN2Q4ZDEwMmRlNzI1Zjg0ZTFjIn0"
+    },
+    {
+      "mainnet": true,
+      "header": "NotionalRead eyJtZXNzYWdlIjp7ImNyZWRlbnRpYWxWZXJzaW9uIjoxLCJub3Rpb25hbENoYWluIjoiTWFpbm5ldCIsInVzZXIiOiIweDMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMiLCJpc3N1ZWRBdCI6MTcwMDAwMDAwMCwiZXhwaXJlc0F0IjoxNzAwMDAwOTAwfSwic2lnbmF0dXJlIjoiMHgxMTE5MDIzMTJkMGRjOWEwOTg5ZGIwMTAzMGE0ZWRmMTE3MWYwZmFhNzczNWI0NTVhZTMxYWYwMDg1ZjM0YzU4NjdhNDI4MjljZDIxMDQwMDM2OWY2ODFmZjVkNDY5NTA1NTZkNzAzZTkxZDg4ZDQzYzQ5Nzk3N2EzZTc1NDU4OTFiIn0"
+    }
+  ]
+}
