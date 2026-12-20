@@ -973,6 +973,33 @@ def test_account_updates(exchange, http):
     assert exchange.set_referrer("ABC") == {"status": "err", "response": "invalid code"}
 
 
+def test_pending_account_updates_keep_operation_id(exchange, http):
+    pending = {"status": "ok", "response": {"type": "pending", "data": {"operationId": "op-1", "extra": 1}}}
+    http.reply(pending, pending)
+    assert exchange.update_leverage(3, "ETH") == pending
+    assert exchange.update_isolated_margin(1.5, "BTC") == pending
+
+
+@pytest.mark.parametrize("method", ["update_isolated_margin", "update_leverage"])
+@pytest.mark.parametrize(
+    "reply",
+    [
+        None,
+        {"status": "ok"},
+        {"status": "ok", "response": "default"},
+        {"status": "ok", "response": {"type": "unknown"}},
+        {"status": "ok", "response": {"type": "pending"}},
+        {"status": "ok", "response": {"type": "pending", "data": {"operationId": 1}}},
+        {"status": "ok", "response": {"type": "pending", "data": {"operationId": " "}}},
+        {"status": "err", "response": {"type": "default"}},
+    ],
+)
+def test_malformed_account_update_is_uncertain(exchange, http, method, reply):
+    http.reply(reply)
+    with pytest.raises(ServerError, match="Outcome unknown"):
+        getattr(exchange, method)(3, "BTC")
+
+
 def test_scoped_reads_and_frontend_children(exchange, http):
     info = exchange.info
     http.reply(

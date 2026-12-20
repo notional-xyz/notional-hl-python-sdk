@@ -101,6 +101,23 @@ def modify_status(item: dict[str, Any]) -> dict[str, Any]:
     raise ServerError(200, "Malformed modify result")
 
 
+def account_update_response(reply: Any) -> dict[str, Any]:
+    """Validate native leverage and margin outcomes without dropping pending operation IDs."""
+    if isinstance(reply, dict):
+        response = reply.get("response")
+        if reply.get("status") == "err" and isinstance(response, str):
+            return reply
+        if reply.get("status") == "ok" and isinstance(response, dict):
+            if response.get("type") == "default":
+                return reply
+            data = response.get("data")
+            if response.get("type") == "pending" and isinstance(data, dict):
+                operation_id = data.get("operationId")
+                if isinstance(operation_id, str) and operation_id.strip():
+                    return reply
+    raise ServerError(200, "Malformed account update response. Outcome unknown.")
+
+
 def account_status(reply: Any) -> dict[str, Any]:
     if not isinstance(reply, dict) or not isinstance(reply.get("success"), bool):
         raise ServerError(200, "Malformed account update result")
