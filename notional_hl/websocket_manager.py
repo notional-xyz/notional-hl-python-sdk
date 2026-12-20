@@ -1,6 +1,7 @@
 import json
 import logging
 import threading
+import traceback
 from collections import defaultdict
 from collections.abc import Iterator, Sequence
 from copy import deepcopy
@@ -133,9 +134,16 @@ class WebsocketManager(threading.Thread):  # pylint: disable=too-many-instance-a
             try:
                 # A callback may consume its copy. Only the last can safely reuse the frame.
                 active.callback(frame if i == len(subscribers) - 1 else deepcopy(frame))
-            except Exception:  # pylint: disable=broad-exception-caught
-                # A consumer's exception may contain private frame data.
-                logging.error("WebSocket callback failed for subscription %s", active.subscription_id)
+            except Exception as exc:  # pylint: disable=broad-exception-caught
+                # Omit str(exc) and source lines because a consumer's exception may contain private frame data.
+                frames = traceback.extract_tb(exc.__traceback__)
+                where = f" at {frames[-1].filename}:{frames[-1].lineno} in {frames[-1].name}" if frames else ""
+                logging.error(
+                    "WebSocket callback failed for subscription %s (%s%s)",
+                    active.subscription_id,
+                    type(exc).__name__,
+                    where,
+                )
 
     def on_open(self, _ws):
         with self._lock:

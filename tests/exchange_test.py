@@ -1614,6 +1614,7 @@ def test_callback_failure_does_not_suppress_other_subscribers(exchange, caplog, 
         else:
             assert delivered["mids"] == {"BTC": "50000"}
         assert f"subscription {first}" in caplog.text
+        assert "ValueError" in caplog.text and "failing_consumer" in caplog.text
         assert "sensitive details" not in caplog.text and OWNER not in caplog.text
         exchange.info.disconnect_websocket()
 
