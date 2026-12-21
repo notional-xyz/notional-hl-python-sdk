@@ -164,12 +164,12 @@ class Exchange:  # pylint: disable=protected-access
         self, name: str, is_buy: bool, slippage: float, px: Optional[float] = None, mark: Optional[Decimal] = None
     ) -> Decimal:
         market = self.info._market(name)
-        if px is not None:
-            reference = _positive_price(px)
-        elif market.is_builder_perp and mark is not None:
+        if px is None and market.is_builder_perp and mark is not None:
             reference = mark
-        else:
+        elif px is None or (not isinstance(px, bool) and px == 0):
             reference = _positive_price(self.info.all_mids(dex_name(name))[self.info.name_to_coin[name]])
+        else:
+            reference = _positive_price(px)
 
         tolerance = Decimal(str(slippage))
         if not tolerance.is_finite() or tolerance < 0:

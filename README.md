@@ -77,7 +77,7 @@ Pass an explicit Notional origin to `Exchange`. The SDK rejects direct Hyperliqu
 
 | Exchange origin | Signature network | Public market data |
 | --- | --- | --- |
-| `http://localhost:PORT` or `http://127.0.0.1:PORT` | Testnet | None. Pass `px` for local market orders unless opening a builder market with default slippage |
+| `http://localhost:PORT` or `http://127.0.0.1:PORT` | Testnet | None. Pass a positive `px` for local market orders or omit it for builder entries with default slippage |
 | `notional_hl.utils.constants.TESTNET_API_URL` | Testnet | Hyperliquid testnet |
 | `notional_hl.utils.constants.MAINNET_API_URL` | Mainnet | Hyperliquid mainnet |
 
@@ -116,7 +116,9 @@ Float prices and sizes use upstream `float_to_wire` rounding. The node enforces 
 
 With default slippage, `market_open` reads `activeAssetData` from Notional for perps. Builder-market entries in either margin mode and native isolated entries use 0.5% slippage, capped at 1% on the adverse side of the mark. Native cross entries, spot entries and all `market_close` calls default to 5%.
 
-Pass a positive, finite `px` to set the reference price. When omitted, a default builder entry uses the node’s mark. Other orders use the public mid. Passing `slippage` explicitly (for example, `0.005` for 0.5%) skips the margin read and mark cap. The node can still reject an isolated entry outside its admission bound.
+For `market_open` and `market_close`, pass `px=0` to fetch the current public mid from Hyperliquid or a positive, finite `px` to set the reference price yourself. If you omit `px` or pass `None`, builder entries with default slippage use the node’s mark and all other orders use the public mid.
+
+Passing `slippage` explicitly (for example, `0.005` for 0.5%) skips the margin read and mark cap. The node can still reject an isolated entry outside its admission bound.
 
 The SDK rounds the final limit down for buys and up for sells to stay within the selected slippage. If no positive tick fits, it raises `ValueError` before submission.
 

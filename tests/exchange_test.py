@@ -661,7 +661,7 @@ def test_isolated_entry_defaults_to_half_a_percent_within_the_mark_bound(exchang
 
 
 @pytest.mark.parametrize(
-    "is_buy,px", [(False, -1), (True, float("inf")), (False, float("-inf")), (True, 0), (False, float("nan"))]
+    "is_buy,px", [(False, -1), (True, float("inf")), (False, float("-inf")), (True, False), (False, float("nan"))]
 )
 def test_invalid_reference_never_becomes_a_mark_bound(exchange, http, is_buy, px):
     http.reply({"leverage": {"type": "isolated"}, "markPx": "2000"})
@@ -678,14 +678,23 @@ def test_unusable_mark_prevents_default_entry(exchange, http, mark):
     assert len(http.calls) == 2
 
 
-def test_native_entry_uses_selected_mode_and_public_mid(exchange, http):
+@pytest.mark.parametrize("px", [None, 0, 0.0, Decimal("-0")])
+def test_native_entry_uses_selected_mode_and_public_mid(exchange, http, px):
     http.reply(
         {"executionMode": {"selected": "isolated"}, "leverage": {"type": "cross"}, "markPx": "2000"},
         {"ETH": "2005"},
         envelope("order", order()),
     )
-    exchange.market_open("ETH", True, 0.01)
+    exchange.market_open("ETH", True, 0.01, px=px)
+    assert http.calls[-2][1] == {"type": "allMids", "dex": ""}
     assert http.calls[-1][1]["action"]["orders"][0]["p"] == "2015"
+
+
+def test_zero_price_still_rejects_a_zero_mid(exchange, http):
+    http.reply({"ETH": "0"})
+    with pytest.raises(ValueError, match="price"):
+        exchange.market_open("ETH", True, 0.01, px=0, slippage=0)
+    assert http.calls[-1][1] == {"type": "allMids", "dex": ""}
 
 
 @pytest.mark.parametrize("slippage", [-0.01, float("nan"), float("inf")])
@@ -740,6 +749,16 @@ def test_builder_entry_defaults_use_mark_without_public_mid(http, mode, is_buy, 
     assert (wire["a"], wire["p"]) == (IDX, limit)
 
 
+def test_builder_zero_price_uses_dex_mid_with_mark_cap(http):
+    coin = "idx:IDX0"
+    builder = {"assetId": IDX, "venueName": coin, "marketConfig": {"szDecimals": 3}}
+    http.reply({"perpMarkets": {IDX: builder}}, {"markPx": "2000"}, {coin: "2012"}, envelope("order", order()))
+    ex = Exchange(WALLET, constants.TESTNET_API_URL, account_address=OWNER, perp_dexs=["idx"])
+    ex.market_open(coin, True, 0.01, px=0)
+    assert http.calls[-2][1] == {"type": "allMids", "dex": "idx"}
+    assert http.calls[-1][1]["action"]["orders"][0]["p"] == "2020"
+
+
 def test_builder_explicit_slippage_uses_dex_mid_without_mark_cap(http):
     coin = "idx:IDX0"
     builder = {"assetId": IDX, "venueName": coin, "marketConfig": {"szDecimals": 3}}
@@ -787,9 +806,19 @@ def test_none_or_zero_close_size_uses_full_position(exchange, http, szi, is_buy,
     assert (wire["b"], wire["s"], wire["r"]) == (is_buy, "2.5", True)
 
 
-def test_zero_close_size_returns_none_when_flat(exchange, http):
+def test_zero_price_and_size_close_full_position_using_public_mid(exchange, http):
+    position = {"assetPositions": [{"position": {"coin": "BTC", "szi": "-0.01"}}]}
+    http.reply(position, {"BTC": "50000"}, envelope("order", order()))
+    exchange.market_close("BTC", sz=0, px=0.0, slippage=0)
+    assert http.calls[-2][1] == {"type": "allMids", "dex": ""}
+    wire = http.calls[-1][1]["action"]["orders"][0]
+    assert (wire["b"], wire["s"], wire["r"], wire["p"]) == (True, "0.01", True, "50000")
+
+
+@pytest.mark.parametrize("px", [None, 0])
+def test_zero_close_size_returns_none_when_flat(exchange, http, px):
     http.reply({"assetPositions": [{"position": {"coin": "BTC", "szi": "0"}}]})
-    assert exchange.market_close("BTC", sz=0) is None
+    assert exchange.market_close("BTC", sz=0, px=px) is None
 
 
 @pytest.mark.parametrize("sz", [True, False, -1, float("nan"), float("inf")])
