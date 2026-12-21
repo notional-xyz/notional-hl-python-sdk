@@ -779,16 +779,20 @@ def test_close_on_unselected_dex_only_resolves_market_for_a_position(exchange, h
 
 
 @pytest.mark.parametrize("szi,is_buy", [("2.5", False), ("-2.5", True)])
-def test_zero_close_size_is_not_a_full_close(exchange, http, szi, is_buy):
+@pytest.mark.parametrize("sz", [None, 0, 0.0, Decimal("-0")])
+def test_none_or_zero_close_size_uses_full_position(exchange, http, szi, is_buy, sz):
     http.reply({"assetPositions": [{"position": {"coin": "BTC", "szi": szi}}]}, envelope("order", order()))
-    with pytest.raises(ValueError, match="close size"):
-        exchange.market_close("BTC", sz=0.0, px=50000)
-    exchange.market_close("BTC", sz=None, px=50000)
+    exchange.market_close("BTC", sz=sz, px=50000)
     wire = http.calls[-1][1]["action"]["orders"][0]
     assert (wire["b"], wire["s"], wire["r"]) == (is_buy, "2.5", True)
 
 
-@pytest.mark.parametrize("sz", [True, False, -1, float("nan"), float("inf"), Decimal("-0")])
+def test_zero_close_size_returns_none_when_flat(exchange, http):
+    http.reply({"assetPositions": [{"position": {"coin": "BTC", "szi": "0"}}]})
+    assert exchange.market_close("BTC", sz=0) is None
+
+
+@pytest.mark.parametrize("sz", [True, False, -1, float("nan"), float("inf")])
 def test_invalid_close_size_stops_before_account_read(exchange, http, sz):
     with pytest.raises(ValueError, match="close size"):
         exchange.market_close("BTC", sz=sz)

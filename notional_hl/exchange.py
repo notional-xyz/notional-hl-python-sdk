@@ -213,13 +213,13 @@ class Exchange:  # pylint: disable=protected-access
         cloid: Optional[Cloid] = None,
         builder: Optional[BuilderInfo] = None,
     ) -> Any:
-        """Omit sz or pass None to close the full position. Explicit sizes must be positive and finite."""
+        """Omit sz, pass None, or pass zero for a full close. Use a positive finite size for a partial close."""
         if builder is not None:
             raise NotImplementedError("Builder fees are unsupported")
         if cloid is not None:
             wire_cloid(cloid)
-        if sz is not None and (isinstance(sz, bool) or not math.isfinite(sz) or sz <= 0):
-            raise ValueError("Expected a positive finite close size")
+        if sz is not None and (isinstance(sz, bool) or not math.isfinite(sz) or sz < 0):
+            raise ValueError("Expected a non-negative finite close size")
         for entry in self.info.user_state(self.account_address, dex_name(coin))["assetPositions"]:
             position = entry["position"]
             if position["coin"] != coin:
@@ -227,7 +227,7 @@ class Exchange:  # pylint: disable=protected-access
             signed_size = float(position["szi"])
             if not signed_size:
                 return None
-            size = abs(signed_size) if sz is None else sz
+            size = abs(signed_size) if sz is None or sz == 0 else sz
             is_buy = signed_size < 0
             limit = self._slippage_price(coin, is_buy, slippage, px)
             return self.order(coin, is_buy, size, limit, {"limit": {"tif": "FrontendMarket"}}, True, cloid, builder)
