@@ -114,7 +114,7 @@ Float prices and sizes use upstream `float_to_wire` rounding. The node enforces 
 
 ### Market pricing
 
-With default slippage, `market_open` reads `activeAssetData` from Notional for perps. Builder-market entries in either margin mode and native isolated entries use 0.5% slippage, capped at 1% on the adverse side of the mark. Native cross entries, spot entries and all `market_close` calls default to 8%.
+With default slippage, `market_open` reads `activeAssetData` from Notional for perps. Builder-market entries in either margin mode and native isolated entries use 0.5% slippage, capped at 1% on the adverse side of the mark. Native cross entries, spot entries and all `market_close` calls default to 5%.
 
 Pass a positive, finite `px` to set the reference price. When omitted, a default builder entry uses the node’s mark. Other orders use the public mid. Passing `slippage` explicitly (for example, `0.005` for 0.5%) skips the margin read and mark cap. The node can still reject an isolated entry outside its admission bound.
 

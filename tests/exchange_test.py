@@ -631,8 +631,8 @@ def test_market_open_close_and_explicit_ioc(exchange, http):
     assert exchange.market_close("BTC") is None
     wires = [body["action"]["orders"][0] for _, body, _ in http.calls if "action" in body]
     assert [(w["b"], w["p"], w["s"], w["r"], w["t"]["limit"]["tif"]) for w in wires] == [
-        (True, "54000", "0.001", False, "FrontendMarket"),
-        (False, "46001", "0.001", True, "FrontendMarket"),
+        (True, "52500", "0.001", False, "FrontendMarket"),
+        (False, "47501", "0.001", True, "FrontendMarket"),
         (True, "49000", "0.001", False, "Ioc"),
     ]
     assert http.calls[1][1] == {"type": "activeAssetData", "user": OWNER, "coin": "BTC"}
@@ -763,7 +763,7 @@ def test_explicit_slippage_and_spot_entries_skip_the_margin_mode_read(exchange, 
     exchange.market_open("ETH", True, 0.01, px=2000, slippage=0.03)
     exchange.market_open("PURR/USDC", True, 5, px=4.5)
     assert [body["type"] for _, body, _ in http.calls[1:] if "type" in body] == ["spotMeta"]
-    assert [body["action"]["orders"][0]["p"] for _, body, _ in http.calls if "action" in body] == ["2060", "4.86"]
+    assert [body["action"]["orders"][0]["p"] for _, body, _ in http.calls if "action" in body] == ["2060", "4.725"]
 
 
 def test_close_on_unselected_dex_only_resolves_market_for_a_position(exchange, http):
@@ -1417,7 +1417,7 @@ def test_hip3_dex_market_close(http):
     assert outcomes(ex.market_close(coin))[0]["submissionStatus"] == "preparing"
     assert http.calls[-2][:2] == (constants.HL_TESTNET + "/info", {"type": "allMids", "dex": "idx"})
     wire = http.calls[-1][1]["action"]["orders"][0]
-    assert (wire["a"], wire["b"], wire["s"], wire["r"]) == (asset, True, "0.05", True)
+    assert (wire["a"], wire["b"], wire["s"], wire["r"], wire["p"]) == (asset, True, "0.05", True, "2100")
     assert [row["oid"] for row in ex.info.open_orders(OWNER, "idx")] == [4]
 
 

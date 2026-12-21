@@ -47,8 +47,8 @@ def _positive_price(value: Union[str, float]) -> Decimal:
 class Exchange:  # pylint: disable=protected-access
     """Trade supported markets on the owner's Notional account."""
 
-    # The Notional frontend's market-order defaults.
-    DEFAULT_SLIPPAGE = 0.08
+    # Match Hyperliquid's SDK for native cross entries, spot entries and all market closes.
+    DEFAULT_SLIPPAGE = 0.05
     # Builder markets and native isolated entries use the tighter frontend defaults.
     BOUNDED_ENTRY_SLIPPAGE = 0.005
     ENTRY_MARK_BOUND = Decimal("0.01")
