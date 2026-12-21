@@ -47,8 +47,8 @@ def _positive_price(value: Union[str, float]) -> Decimal:
 class Exchange:  # pylint: disable=protected-access
     """Trade supported markets on the owner's Notional account."""
 
-    # The Notional frontend's market-order defaults.
-    DEFAULT_SLIPPAGE = 0.08
+    # Match Hyperliquid's SDK for native cross entries, spot entries and all market closes.
+    DEFAULT_SLIPPAGE = 0.05
     # Builder markets and native isolated entries use the tighter frontend defaults.
     BOUNDED_ENTRY_SLIPPAGE = 0.005
     ENTRY_MARK_BOUND = Decimal("0.01")
@@ -164,12 +164,12 @@ class Exchange:  # pylint: disable=protected-access
         self, name: str, is_buy: bool, slippage: float, px: Optional[float] = None, mark: Optional[Decimal] = None
     ) -> Decimal:
         market = self.info._market(name)
-        if px is not None:
-            reference = _positive_price(px)
-        elif market.is_builder_perp and mark is not None:
+        if px is None and market.is_builder_perp and mark is not None:
             reference = mark
-        else:
+        elif px is None or (not isinstance(px, bool) and px == 0):
             reference = _positive_price(self.info.all_mids(dex_name(name))[self.info.name_to_coin[name]])
+        else:
+            reference = _positive_price(px)
 
         tolerance = Decimal(str(slippage))
         if not tolerance.is_finite() or tolerance < 0:
@@ -213,13 +213,13 @@ class Exchange:  # pylint: disable=protected-access
         cloid: Optional[Cloid] = None,
         builder: Optional[BuilderInfo] = None,
     ) -> Any:
-        """Omit sz or pass None to close the full position. Explicit sizes must be positive and finite."""
+        """Omit sz, pass None, or pass zero for a full close. Use a positive finite size for a partial close."""
         if builder is not None:
             raise NotImplementedError("Builder fees are unsupported")
         if cloid is not None:
             wire_cloid(cloid)
-        if sz is not None and (isinstance(sz, bool) or not math.isfinite(sz) or sz <= 0):
-            raise ValueError("Expected a positive finite close size")
+        if sz is not None and (isinstance(sz, bool) or not math.isfinite(sz) or sz < 0):
+            raise ValueError("Expected a non-negative finite close size")
         for entry in self.info.user_state(self.account_address, dex_name(coin))["assetPositions"]:
             position = entry["position"]
             if position["coin"] != coin:
@@ -227,7 +227,7 @@ class Exchange:  # pylint: disable=protected-access
             signed_size = float(position["szi"])
             if not signed_size:
                 return None
-            size = abs(signed_size) if sz is None else sz
+            size = abs(signed_size) if sz is None or sz == 0 else sz
             is_buy = signed_size < 0
             limit = self._slippage_price(coin, is_buy, slippage, px)
             return self.order(coin, is_buy, size, limit, {"limit": {"tif": "FrontendMarket"}}, True, cloid, builder)

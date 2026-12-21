@@ -77,7 +77,7 @@ Pass an explicit Notional origin to `Exchange`. The SDK rejects direct Hyperliqu
 
 | Exchange origin | Signature network | Public market data |
 | --- | --- | --- |
-| `http://localhost:PORT` or `http://127.0.0.1:PORT` | Testnet | None. Pass `px` for local market orders unless opening a builder market with default slippage |
+| `http://localhost:PORT` or `http://127.0.0.1:PORT` | Testnet | None. Pass a positive `px` for local market orders or omit it for builder entries with default slippage |
 | `notional_hl.utils.constants.TESTNET_API_URL` | Testnet | Hyperliquid testnet |
 | `notional_hl.utils.constants.MAINNET_API_URL` | Mainnet | Hyperliquid mainnet |
 
@@ -102,7 +102,7 @@ The fork implements 15 of 55 public methods declared on `Exchange` and 30 of 43 
 | `modify_order`, `bulk_modify_orders_new` | Use an integer ID and preserve the side and market (client order IDs on modifications are not supported yet). The SDK formats every replacement before reading open orders. A formatting error stops the batch, even for a stale ID. The node rejects a zero-size replacement individually and processes valid replacements in the same batch. One signed open-order read supplies the node’s remaining-size check. Use the returned replacement ID for later cancels. Order and modification batches accept 1–20 items. |
 | `cancel`, `bulk_cancel` | 1–256 distinct integer IDs. An unknown symbol raises `KeyError` before any cancellation is sent. For known markets, one signed open-order read checks each ID because the node selects by owner and ID. A missing or mismatched order skips that item. A failed read prevents the entire submission. |
 | `cancel_by_cloid`, `bulk_cancel_by_cloid` | 1–256 distinct `Cloid` values. An unknown symbol or duplicate `Cloid` fails locally before submission. Verified server-side by `(owner, asset, cloid)` with no extra open-order read. |
-| `market_open`, `market_close` | Use the node’s `FrontendMarket` encoding, optional `Cloid` and the [market pricing rules](#market-pricing) below. Close returns `None` when flat, even on an unselected DEX. Closing an open position requires the DEX to be enabled and derives side and size from the position. Explicit IOC limits retain `Ioc`. |
+| `market_open`, `market_close` | Use the node’s `FrontendMarket` encoding, optional `Cloid` and the [market pricing rules](#market-pricing) below. For `market_close`, omitting `sz` or passing `None` or `0` requests a full close. Use a positive finite size for a partial close. Close returns `None` when flat, even on an unselected DEX. Closing an open position requires the DEX to be enabled and derives the order side from the position. Explicit IOC limits retain `Ioc`. |
 | `set_expires_after` | Unix milliseconds for signed trading actions. `None` clears the deadline. |
 | `update_leverage`, `update_isolated_margin` | Select a perp market by name. The node determines available margin modes. Pass a signed USD amount for isolated margin. For `status="ok"`, check `reply["response"]["type"]`. A `"default"` result confirms completion. A `"pending"` result includes `reply["response"]["data"]["operationId"]`. A malformed result raises `ServerError`. Check account state before retrying. |
 | `approve_agent`, `set_referrer` | Approve with the owner’s wallet. The return tuple includes the newly generated agent’s private key. Keep it secret. An access code grants access without setting `referredBy`. `query_referral_state` reports current authorization in `hasAccess`. Nodes with unrestricted access return `True` even when no code was redeemed. |
@@ -114,9 +114,11 @@ Float prices and sizes use upstream `float_to_wire` rounding. The node enforces 
 
 ### Market pricing
 
-With default slippage, `market_open` reads `activeAssetData` from Notional for perps. Builder-market entries in either margin mode and native isolated entries use 0.5% slippage, capped at 1% on the adverse side of the mark. Native cross entries, spot entries and all `market_close` calls default to 8%.
+With default slippage, `market_open` reads `activeAssetData` from Notional for perps. Builder-market entries in either margin mode and native isolated entries use 0.5% slippage, capped at 1% on the adverse side of the mark. Native cross entries, spot entries and all `market_close` calls default to 5%.
 
-Pass a positive, finite `px` to set the reference price. When omitted, a default builder entry uses the node’s mark. Other orders use the public mid. Passing `slippage` explicitly (for example, `0.005` for 0.5%) skips the margin read and mark cap. The node can still reject an isolated entry outside its admission bound.
+For `market_open` and `market_close`, pass `px=0` to fetch the current public mid from Hyperliquid or a positive, finite `px` to set the reference price yourself. If you omit `px` or pass `None`, builder entries with default slippage use the node’s mark and all other orders use the public mid.
+
+Passing `slippage` explicitly (for example, `0.005` for 0.5%) skips the margin read and mark cap. The node can still reject an isolated entry outside its admission bound.
 
 The SDK rounds the final limit down for buys and up for sells to stay within the selected slippage. If no positive tick fits, it raises `ValueError` before submission.
 
